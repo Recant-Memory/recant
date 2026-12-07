@@ -105,6 +105,7 @@ def purge_file_store(layout: StoreLayout, tenant: str, ids: list[str], *, cascad
         warm, tasks, versions = _files(layout, tenant)
         known = set(warm) | set(tasks) | set(versions)
         refs: dict[str, set[str]] = {}
+        unreadable: list[str] = []
         for eid in known:
             paths = [p for p in (warm.get(eid), tasks.get(eid)) if p is not None] + versions.get(eid, [])
             found: set[str] = set()
@@ -116,7 +117,12 @@ def purge_file_store(layout: StoreLayout, tenant: str, ids: list[str], *, cascad
                         break
                     except RecordError:
                         continue
+                else:                            # provenance that cannot be read could hide a dependant
+                    unreadable.append(str(p.relative_to(layout.root)))
             refs[eid] = found
+        if unreadable:
+            raise Refused("nothing purged: these files do not parse, so what derives from them cannot be known: "
+                          + ", ".join(sorted(unreadable)))
         reached = [i for i in dict.fromkeys(ids) if i in known]
         out.missing = [i for i in dict.fromkeys(ids) if i not in known]
         frontier = list(reached)
@@ -133,8 +139,8 @@ def purge_file_store(layout: StoreLayout, tenant: str, ids: list[str], *, cascad
             out.cascaded.update(new)
             reached += list(new)
             frontier = list(new)
-        for eid in reached:
-            for p in (warm.get(eid), tasks.get(eid)):
+        for eid in reversed(reached):            # what derives first, the named ids last: a retry after a failure
+            for p in (warm.get(eid), tasks.get(eid)):  # part-way still finds its way from the named ids
                 if p is not None:
                     p.unlink()
             vdir = layout.versions_dir(tenant, eid)

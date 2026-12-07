@@ -64,6 +64,7 @@ CREATE TABLE {s}.entry_versions (
     PRIMARY KEY (tenant, id, n),
     FOREIGN KEY (tenant, id) REFERENCES {s}.entries (tenant, id) ON DELETE CASCADE
 );
+CREATE INDEX entry_versions_scope ON {s}.entry_versions (tenant, scope);
 CREATE INDEX entry_versions_source ON {s}.entry_versions (tenant, source_system, source_ref);
 CREATE INDEX entry_versions_derived ON {s}.entry_versions USING gin (derived_ids);
 
@@ -135,6 +136,16 @@ class _PgTx(_Tx):
     def current(self, entry_id):
         rows = self._q(f"SELECT {_COLS} FROM {{s}}.entries WHERE tenant = %s AND id = %s", (self.t, entry_id))
         return self._stored(rows[0]) if rows else None
+
+    def scope_of(self, entry_id):
+        rows = self._q("SELECT scope FROM {s}.entries WHERE tenant = %s AND id = %s", (self.t, entry_id))
+        return rows[0][0] if rows else None
+
+    def footprint(self, entry_id):
+        rows = self._q("SELECT scope, 0 FROM {s}.entries WHERE tenant = %(t)s AND id = %(i)s "
+                       "UNION ALL SELECT scope, 1 FROM {s}.entry_versions WHERE tenant = %(t)s AND id = %(i)s",
+                       {"t": self.t, "i": entry_id})
+        return tuple(sorted({r[0] for r in rows})), sum(r[1] for r in rows)
 
     def purged(self, ids):
         ids = list(ids)
@@ -232,9 +243,13 @@ class _PgTx(_Tx):
         rows = self._q(f"SELECT {_COLS} FROM {{s}}.entries WHERE {' AND '.join(where)} ORDER BY id", params)
         return [self._stored(r) for r in rows]
 
-    def versions(self, entry_id):
-        rows = self._q(f"SELECT {_VCOLS} FROM {{s}}.entry_versions WHERE tenant = %s AND id = %s ORDER BY n",
-                       (self.t, entry_id))
+    def versions(self, entry_id, scopes):
+        if scopes is None:
+            rows = self._q(f"SELECT {_VCOLS} FROM {{s}}.entry_versions WHERE tenant = %s AND id = %s ORDER BY n",
+                           (self.t, entry_id))
+        else:                                    # filtered in the query: a version outside the scopes is never read
+            rows = self._q(f"SELECT {_VCOLS} FROM {{s}}.entry_versions WHERE tenant = %s AND id = %s "
+                           f"AND scope = ANY(%s) ORDER BY n", (self.t, entry_id, list(scopes)))
         return [Version(n=n, scope=scope, record=_record(rtype, rec), notes=notes, source=_source(src), writer=w,
                         written_at=_iso(at)) for n, scope, rtype, rec, notes, src, w, at in rows]
 
@@ -276,6 +291,10 @@ class PostgresStore(Store):
         with self._conn() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
+                    # A write runs READ COMMITTED whatever the connection's default: under REPEATABLE READ the lock
+                    # query would take its snapshot before waiting, and a write queued behind a purge would miss its
+                    # tombstones. A read runs REPEATABLE READ: its statements see one snapshot.
+                    cur.execute("SET TRANSACTION ISOLATION LEVEL " + ("READ COMMITTED" if write else "REPEATABLE READ"))
                     if write:
                         cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (self._lock_key(tenant),))
                     yield _PgTx(cur, self.schema, tenant, self._jsonb)

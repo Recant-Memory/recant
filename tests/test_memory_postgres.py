@@ -7,7 +7,7 @@ import pytest
 from recant.memory import ALL_SCOPES, Refused, StoreError
 from recant.memory.conformance import memory, new_id
 
-from memory_pg import SCHEMA, URL, pg_schema, pg_store  # noqa: F401 — the Postgres fixtures
+from memory_pg import SCHEMA, URL, need, pg_schema, pg_store  # noqa: F401 — the Postgres fixtures
 
 
 def test_migrate_is_idempotent(pg_store):
@@ -91,7 +91,7 @@ def test_versions_go_with_their_entry_at_the_database_level(pg_store, pg_schema)
 
 
 def test_a_connection_pool_may_be_passed(pg_store):
-    pool_mod = pytest.importorskip("psycopg_pool")
+    pool_mod = need("psycopg_pool")
     from recant.memory.postgres import PostgresStore
     pg_store()
     with pool_mod.ConnectionPool(URL, min_size=1, max_size=2, open=True) as pool:
@@ -103,3 +103,57 @@ def test_a_connection_pool_may_be_passed(pg_store):
 
 def test_new_ids_are_unique():
     assert len({new_id() for _ in range(100)}) == 100
+
+
+def test_a_write_queued_behind_a_purge_sees_its_tombstone_even_under_repeatable_read(pg_store, pg_schema):
+    """The writer's connection defaults to REPEATABLE READ; the store still runs its write READ COMMITTED, so a
+    write that waited on the tenant lock reads the tombstone the purge committed (004-code-r1 P1.3)."""
+    from recant.memory.postgres import PostgresStore
+    pg_store()
+    rr = PostgresStore(URL + "?options=-c%20default_transaction_isolation%3Drepeatable%5C%20read", schema=SCHEMA)
+    root = memory()
+    rr.put("t", "s", root, writer="w")
+    psycopg = need("psycopg")
+    holder = psycopg.connect(URL)
+    holder.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (rr._lock_key("t"),))  # opens a tx
+    out = []
+
+    def write():
+        try:
+            out.append(rr.put("t", "s", memory(derived_from=(root["id"],)), writer="w"))
+        except Refused as exc:
+            out.append(exc)
+
+    th = threading.Thread(target=write)
+    th.start()
+    th.join(0.5)
+    assert th.is_alive()                                       # waiting on the tenant lock
+    holder.execute(f"DELETE FROM {SCHEMA}.entries WHERE tenant = 't' AND id = %s", (root["id"],))   # a purge, by hand
+    holder.execute(f"INSERT INTO {SCHEMA}.purged VALUES ('t', %s, now())", (root["id"],))
+    holder.commit()
+    holder.close()
+    th.join(5)
+    assert isinstance(out[0], Refused)
+
+
+def test_a_corrupt_row_outside_the_scopes_is_not_read(pg_store, pg_schema):
+    from recant.memory import NotFound
+    s = pg_store()
+    hidden, moved = memory(), memory()
+    s.put("t", "private", hidden, writer="w")
+    s.put("t", "private", moved, writer="w")
+    s.put("t", "shared", moved, writer="w", move=True)
+    pg_schema.execute(f"UPDATE {SCHEMA}.entries SET record = jsonb_set(record, '{{kind}}', '\"rumour\"') WHERE id = %s",
+                      (hidden["id"],))
+    pg_schema.execute(f"UPDATE {SCHEMA}.entry_versions SET record = jsonb_set(record, '{{kind}}', '\"rumour\"')")
+    with pytest.raises(NotFound):
+        s.get("t", hidden["id"], scopes=["shared"])
+    assert s.versions("t", moved["id"], scopes=["shared"]) == []
+    with pytest.raises(StoreError):
+        s.versions("t", moved["id"], scopes=ALL_SCOPES)
+
+
+def test_the_migration_indexes_versions_by_scope(pg_store, pg_schema):
+    pg_store()
+    names = {r[0] for r in pg_schema.execute("SELECT indexname FROM pg_indexes WHERE schemaname = %s", (SCHEMA,))}
+    assert {"entries_scope", "entry_versions_scope", "entries_derived", "entry_versions_derived"} <= names

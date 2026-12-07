@@ -440,4 +440,56 @@ def check_events_carry_no_content(make: Make) -> None:
     assert "SECRET" not in repr(ev.seen)
 
 
+# --- from the code review (004-code-r1) -------------------------------------------------------------------------
+
+def check_a_plan_names_every_scope_an_entry_was_in(make: Make) -> None:
+    s = make()
+    rec = memory()
+    _put(s, rec, PRIVATE)
+    _put(s, rec, SHARED, move=True)
+    plan = s.plan_purge(T, [rec["id"]])
+    (e,) = plan.entries
+    assert e.scope == SHARED and e.scopes == tuple(sorted((PRIVATE, SHARED))) and e.versions == 1
+    _put(s, rec, PRIVATE, move=True)
+    _put(s, rec, SHARED, move=True)                                    # same scopes, another private snapshot
+    _raises(PurgeChanged, s.purge, T, [rec["id"]], writer="gateway", expect=plan)
+    assert s.get(T, rec["id"], scopes=ALL_SCOPES)
+
+
+def check_a_plan_is_bound_to_what_it_was_made_for(make: Make) -> None:
+    s = make()
+    plan_a = s.plan_purge_source(T, "github", "org/x#A")
+    _raises(PurgeChanged, s.purge_source, T, "github", "org/x#B", writer="gateway", expect=plan_a)
+    _put(s, memory(), source={"system": "github", "ref": "org/x#B"})   # B was not fenced
+    other = memory()
+    _put(s, other)
+    plan_ids = s.plan_purge(T, [other["id"]])
+    _raises(PurgeChanged, s.purge_scope, T, PRIVATE, writer="gateway", expect=plan_ids)
+    assert len(s.list(T, scopes=ALL_SCOPES)) == 2
+
+
+def check_returned_records_cannot_rewrite_the_store(make: Make) -> None:
+    s = make()
+    root, child = memory(), memory()
+    _put(s, root)
+    got = _put(s, {**child, "derived_from": [root["id"]]})
+    got.record.derived_from.clear()
+    s.get(T, child["id"], scopes=ALL_SCOPES).record.derived_from.clear()
+    for e in s.list(T, scopes=ALL_SCOPES):
+        e.record.derived_from.clear()
+    assert child["id"] in s.plan_purge(T, [root["id"]]).ids
+    assert s.get(T, child["id"], scopes=ALL_SCOPES).record.derived_from == [root["id"]]
+
+
+def check_a_missing_root_still_takes_what_derives_from_it(make: Make) -> None:
+    s = make()
+    absent, child = new_id(), memory()
+    _put(s, {**child, "derived_from": [absent]})                        # derived from an id the store never held
+    _raises(PurgeBlocked, s.purge, T, [absent], writer="gateway", cascade="none")
+    r = s.purge(T, [absent], writer="gateway")
+    assert r.missing == (absent,) and r.ids == [child["id"]] and r.cascaded[0].via == absent
+    assert s.is_purged(T, absent)                                       # fenced: never written later
+    _raises(Refused, _put, s, memory(absent))
+
+
 CHECKS = [v for k, v in sorted(globals().items()) if k.startswith("check_") and callable(v)]

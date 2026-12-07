@@ -167,19 +167,22 @@ class Reached:
     scope: str
     record_type: RecordType
     via: Optional[str] = None          # the purged id it derives from; None for an id the caller named
+    scopes: tuple[str, ...] = ()       # every scope its current state and kept versions were written in
+    versions: int = 0                  # kept versions (the current state not counted)
 
 
 @dataclass(frozen=True)
 class PurgePlan:
     tenant: str
     mode: str                           # "purge", "retire" or "none"
+    selector: tuple                     # what was asked: ("ids", ids) / ("source", system, ref) / ("scope", scope)
     entries: tuple[Reached, ...]        # to be removed with every version
     missing: tuple[str, ...] = ()       # named ids not in the store (already purged or never there)
     retired: tuple[Reached, ...] = ()   # mode "retire": derived entries to be retired, kept
 
     def same_as(self, other: "PurgePlan") -> bool:
-        return (self.tenant, self.mode, set(self.entries), set(self.retired)) == \
-            (other.tenant, other.mode, set(other.entries), set(other.retired))
+        return (self.tenant, self.mode, self.selector, set(self.entries), set(self.retired), set(self.missing)) == \
+            (other.tenant, other.mode, other.selector, set(other.entries), set(other.retired), set(other.missing))
 
     @property
     def ids(self) -> list[str]:

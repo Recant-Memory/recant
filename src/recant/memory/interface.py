@@ -39,6 +39,14 @@ class _Tx(abc.ABC):
     def current(self, entry_id: str) -> Optional[Stored]: ...
 
     @abc.abstractmethod
+    def scope_of(self, entry_id: str) -> Optional[str]:
+        """The current scope, without reading the record; None if the entry is not there."""
+
+    @abc.abstractmethod
+    def footprint(self, entry_id: str) -> tuple[tuple[str, ...], int]:
+        """(every scope the current state and kept versions were written in, sorted; the number of kept versions)."""
+
+    @abc.abstractmethod
     def purged(self, ids: Iterable[str]) -> list[str]:
         """Which of these ids carry a tombstone."""
 
@@ -75,7 +83,8 @@ class _Tx(abc.ABC):
              source: Optional[SourceRef]) -> list[Stored]: ...
 
     @abc.abstractmethod
-    def versions(self, entry_id: str) -> list[Version]: ...
+    def versions(self, entry_id: str, scopes: Optional[tuple[str, ...]]) -> list[Version]:
+        """Kept versions written in `scopes` (None: all); a version outside them is never read."""
 
 
 class Store(abc.ABC):
@@ -172,8 +181,11 @@ class Store(abc.ABC):
         """The current state. An entry outside `scopes` is `NotFound`, as if it were not there."""
         tenant, sc = check_tenant(tenant), check_scopes(scopes)
         with self._tx(tenant, write=False) as tx:
-            found = tx.current(entry_id) if isinstance(entry_id, str) else None
-        if found is None or (sc is not None and found.scope not in sc):
+            scope = tx.scope_of(entry_id) if isinstance(entry_id, str) else None
+            if scope is None or (sc is not None and scope not in sc):
+                raise NotFound(entry_id)               # checked before the record is read
+            found = tx.current(entry_id)
+        if found is None:
             raise NotFound(entry_id)
         return found
 
@@ -193,11 +205,11 @@ class Store(abc.ABC):
         the scope it was written in, so a reader of an entry moved from another scope does not see its past there."""
         tenant, sc = check_tenant(tenant), check_scopes(scopes)
         with self._tx(tenant, write=False) as tx:
-            cur = tx.current(entry_id) if isinstance(entry_id, str) else None
-            if cur is None or (sc is not None and cur.scope not in sc):
+            scope = tx.scope_of(entry_id) if isinstance(entry_id, str) else None
+            if scope is None or (sc is not None and scope not in sc):
                 raise NotFound(entry_id)
-            out = tx.versions(entry_id)
-        return sorted((v for v in out if sc is None or v.scope in sc), key=lambda v: v.n)
+            out = tx.versions(entry_id, sc)
+        return sorted(out, key=lambda v: v.n)
 
     def is_purged(self, tenant: str, entry_id: str) -> bool:
         with self._tx(check_tenant(tenant), write=False) as tx:
@@ -207,8 +219,9 @@ class Store(abc.ABC):
     def plan_purge(self, tenant: str, ids: Sequence[str], *, cascade: Any = "purge") -> PurgePlan:
         """What `purge` would do, without doing it."""
         tenant, mode = check_tenant(tenant), check_cascade(cascade)
+        ids = self._ids(ids)
         with self._tx(tenant, write=False) as tx:
-            return self._plan(tx, tenant, self._ids(ids), mode)
+            return self._plan(tx, tenant, ids, mode, ("ids", tuple(ids)))
 
     def purge(self, tenant: str, ids: Sequence[str], *, writer: str, cascade: Any = "purge",
               expect: Optional[PurgePlan] = None) -> PurgeReceipt:
@@ -223,7 +236,7 @@ class Store(abc.ABC):
         writer = self._check_meta(writer, "", None)[0]
         ids = self._ids(ids)
         with self._tx(tenant, write=True) as tx:
-            receipt = self._purge(tx, tenant, ids, mode, writer, expect)
+            receipt = self._purge(tx, tenant, ids, mode, writer, expect, ("ids", tuple(ids)))
         return self._purged(receipt, writer)
 
     def purge_source(self, tenant: str, system: str, ref: str, *, writer: str, cascade: Any = "purge",
@@ -234,7 +247,8 @@ class Store(abc.ABC):
         writer = self._check_meta(writer, "", None)[0]
         src = as_source({"system": system, "ref": ref})
         with self._tx(tenant, write=True) as tx:
-            receipt = self._purge(tx, tenant, tx.ids_by_source(src.system, src.ref), mode, writer, expect)
+            receipt = self._purge(tx, tenant, tx.ids_by_source(src.system, src.ref), mode, writer, expect,
+                                  ("source", src.system, src.ref))
             tx.tombstone_source(src.system, src.ref, now())
         return self._purged(receipt, writer)
 
@@ -242,7 +256,7 @@ class Store(abc.ABC):
         tenant, mode = check_tenant(tenant), check_cascade(cascade)
         src = as_source({"system": system, "ref": ref})
         with self._tx(tenant, write=False) as tx:
-            return self._plan(tx, tenant, tx.ids_by_source(src.system, src.ref), mode)
+            return self._plan(tx, tenant, tx.ids_by_source(src.system, src.ref), mode, ("source", src.system, src.ref))
 
     def purge_scope(self, tenant: str, scope: str, *, writer: str, cascade: Any = "purge",
                     expect: Optional[PurgePlan] = None) -> PurgeReceipt:
@@ -250,9 +264,17 @@ class Store(abc.ABC):
         tenant, scope, mode = check_tenant(tenant), check_scope(scope), check_cascade(cascade)
         writer = self._check_meta(writer, "", None)[0]
         with self._tx(tenant, write=True) as tx:
-            ids = [s.id for s in tx.list((scope,), None, None, None)]
-            receipt = self._purge(tx, tenant, ids, mode, writer, expect)
+            receipt = self._purge(tx, tenant, self._scope_ids(tx, scope), mode, writer, expect, ("scope", scope))
         return self._purged(receipt, writer)
+
+    def plan_purge_scope(self, tenant: str, scope: str, *, cascade: Any = "purge") -> PurgePlan:
+        tenant, scope, mode = check_tenant(tenant), check_scope(scope), check_cascade(cascade)
+        with self._tx(tenant, write=False) as tx:
+            return self._plan(tx, tenant, self._scope_ids(tx, scope), mode, ("scope", scope))
+
+    @staticmethod
+    def _scope_ids(tx: _Tx, scope: str) -> list[str]:
+        return [s.id for s in tx.list((scope,), None, None, None)]
 
     # search ------------------------------------------------------------------------------------------
     def search(self, tenant: str, terms: Sequence[str], *, scopes: Any, view: str = "as_reviewed",
@@ -334,7 +356,11 @@ class Store(abc.ABC):
         return out
 
     @staticmethod
-    def _plan(tx: _Tx, tenant: str, ids: list[str], mode: str) -> PurgePlan:
+    def _plan(tx: _Tx, tenant: str, ids: list[str], mode: str, selector: tuple) -> PurgePlan:
+        def reach(i, scope, rtype, via=None):
+            scopes, n = tx.footprint(i)
+            return Reached(id=i, scope=scope, record_type=rtype, via=via, scopes=scopes, versions=n)
+
         reached: dict[str, Reached] = {}
         missing = []
         for i in ids:
@@ -342,11 +368,11 @@ class Store(abc.ABC):
             if cur is None:
                 missing.append(i)
             else:
-                reached[i] = Reached(id=i, scope=cur.scope, record_type=cur.record_type)
+                reached[i] = reach(i, cur.scope, cur.record_type)
         retire: dict[str, Reached] = {}
-        frontier = list(reached)
+        frontier = list(ids)                    # a missing id is walked too: what derives from it still goes
         while frontier:
-            found = sorted(d for d in tx.dependants(frontier) if d[0] not in reached)
+            found = sorted(d for d in tx.dependants(frontier) if d[0] not in reached and d[0] not in ids)
             if found and mode == "none":
                 raise PurgeBlocked(sorted({d[0] for d in found}))
             frontier = []
@@ -354,16 +380,18 @@ class Store(abc.ABC):
                 if mode == "retire":
                     if _terminal(tx.current(dep_id)):
                         continue
-                    retire.setdefault(dep_id, Reached(id=dep_id, scope=scope, record_type=rtype, via=via))
+                    if dep_id not in retire:
+                        retire[dep_id] = reach(dep_id, scope, rtype, via)
                 elif dep_id not in reached:
-                    reached[dep_id] = Reached(id=dep_id, scope=scope, record_type=rtype, via=via)
+                    reached[dep_id] = reach(dep_id, scope, rtype, via)
                     frontier.append(dep_id)
-        return PurgePlan(tenant=tenant, mode=mode, entries=tuple(reached.values()), missing=tuple(missing),
+        return PurgePlan(tenant=tenant, mode=mode, selector=selector, entries=tuple(reached.values()),
+                         missing=tuple(missing),
                          retired=tuple(r for r in retire.values() if r.id not in reached))
 
     def _purge(self, tx: _Tx, tenant: str, ids: list[str], mode: str, writer: str,
-               expect: Optional[PurgePlan]) -> PurgeReceipt:
-        plan = self._plan(tx, tenant, ids, mode)
+               expect: Optional[PurgePlan], selector: tuple) -> PurgeReceipt:
+        plan = self._plan(tx, tenant, ids, mode, selector)
         if expect is not None and not plan.same_as(expect):
             raise PurgeChanged(plan)
         at = now()
@@ -377,7 +405,8 @@ class Store(abc.ABC):
                             notes=cur.notes, source=cur.source, version=cur.version + 1, writer=writer,
                             created_at=cur.created_at, updated_at=at), cur)
             retired.append(r)
-        removed = tx.delete(plan.ids, at) if plan.entries else 0
+        gone = plan.ids + [i for i in plan.missing if not tx.purged([i])]   # a named id is fenced even if absent
+        removed = tx.delete(gone, at) if gone else 0
         return PurgeReceipt(tenant=tenant, mode=mode, entries=plan.entries, versions_removed=removed,
                             missing=plan.missing, retired=tuple(retired))
 

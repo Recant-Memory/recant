@@ -77,3 +77,14 @@ def test_file_purge_without_cascade_is_blocked(layout, store, log):
     with pytest.raises(PurgeBlocked):
         purge_file_store(layout, TENANT, [root["id"]], cascade=False)
     assert len(store.list(TENANT)) == 2
+
+
+def test_file_purge_refuses_when_provenance_cannot_be_read(layout, store, log):
+    from recant.memory import Refused
+    root, kid = memory(), memory()
+    store.put(TENANT, root, writer="t", log=log)
+    store.put(TENANT, {**kid, "derived_from": [root["id"]]}, writer="t", log=log)
+    layout.entry_path(TENANT, kid["id"]).write_text("---\nnot: a record\n---\n")
+    with pytest.raises(Refused):
+        purge_file_store(layout, TENANT, [root["id"]])
+    assert layout.entry_path(TENANT, root["id"]).exists()

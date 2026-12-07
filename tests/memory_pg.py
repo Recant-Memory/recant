@@ -13,15 +13,27 @@ SCHEMA = "recant_test"
 _FORBIDDEN_PORTS = {5432, 5433, 5434}           # other projects' databases on the mini; never touched
 
 
+def required() -> bool:
+    return os.environ.get("RECANT_REQUIRE_POSTGRES") == "1"
+
+
+def need(module: str):
+    """Import a driver module; when Postgres is required, a missing one fails instead of skipping."""
+    if required():
+        import importlib
+        return importlib.import_module(module)
+    return pytest.importorskip(module)
+
+
 def _connect():
-    psycopg = pytest.importorskip("psycopg")
+    psycopg = need("psycopg")
     port = urlparse(URL).port or 5432
     if port in _FORBIDDEN_PORTS:
         pytest.fail(f"the test database must not be on port {port}")
     try:
         return psycopg.connect(URL, connect_timeout=3, autocommit=True)
     except psycopg.OperationalError as exc:
-        if os.environ.get("RECANT_REQUIRE_POSTGRES") == "1":
+        if required():
             raise
         pytest.skip(f"no Postgres for the tests at {urlparse(URL).hostname}:{port}: {type(exc).__name__}")
 

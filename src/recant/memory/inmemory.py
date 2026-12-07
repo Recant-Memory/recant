@@ -6,8 +6,19 @@ import threading
 from contextlib import contextmanager
 from typing import Iterator, Optional, Sequence
 
+from dataclasses import replace
+
+from ..records import MemoryRecord, validate_record, validate_task
 from .interface import Store, _Tx
 from .model import RecordType, SourceRef, Stored, Version, derived_ids
+
+
+def _detach(x):
+    """A copy that shares no mutable part with what the store keeps: a returned record changed in place must not
+    change stored provenance."""
+    rec = x.record
+    fresh = validate_record(rec.to_dict()) if isinstance(rec, MemoryRecord) else validate_task(rec.to_dict())
+    return replace(x, record=fresh)
 
 
 class _Data:
@@ -24,7 +35,17 @@ class _MemTx(_Tx):
         self.staged: list = []
 
     def current(self, entry_id):
-        return self.d.current.get(entry_id)
+        cur = self.d.current.get(entry_id)
+        return _detach(cur) if cur is not None else None
+
+    def scope_of(self, entry_id):
+        cur = self.d.current.get(entry_id)
+        return cur.scope if cur is not None else None
+
+    def footprint(self, entry_id):
+        vs = self.d.versions.get(entry_id, [])
+        cur = self.d.current.get(entry_id)
+        return tuple(sorted({v.scope for v in vs} | ({cur.scope} if cur else set()))), len(vs)
 
     def purged(self, ids):
         return [i for i in ids if i in self.d.purged]
@@ -76,11 +97,11 @@ class _MemTx(_Tx):
                 continue
             if source is not None and (cur.source is None or (cur.source.system, cur.source.ref) != (source.system, source.ref)):
                 continue
-            out.append(cur)
+            out.append(_detach(cur))
         return out
 
-    def versions(self, entry_id):
-        return list(self.d.versions.get(entry_id, []))
+    def versions(self, entry_id, scopes):
+        return [_detach(v) for v in self.d.versions.get(entry_id, []) if scopes is None or v.scope in scopes]
 
     def commit(self) -> None:
         for op in self.staged:
@@ -90,11 +111,11 @@ class _MemTx(_Tx):
                     self.d.versions.setdefault(new.id, []).append(
                         Version(n=prev.version, scope=prev.scope, record=prev.record, notes=prev.notes,
                                 source=prev.source, writer=prev.writer, written_at=prev.updated_at))
-                self.d.current[new.id] = new
+                self.d.current[new.id] = _detach(new)
             elif op[0] == "restore":
                 _, history, cur = op
-                self.d.versions[cur.id] = list(history)
-                self.d.current[cur.id] = cur
+                self.d.versions[cur.id] = [_detach(v) for v in history]
+                self.d.current[cur.id] = _detach(cur)
             elif op[0] == "source":
                 self.d.purged_sources.setdefault(op[1], op[2])
             else:
@@ -102,7 +123,7 @@ class _MemTx(_Tx):
                 for i in ids:
                     self.d.current.pop(i, None)
                     self.d.versions.pop(i, None)
-                    self.d.purged[i] = at
+                    self.d.purged.setdefault(i, at)
 
 
 class InMemoryStore(Store):
