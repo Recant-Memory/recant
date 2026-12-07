@@ -280,19 +280,27 @@ class Store(abc.ABC):
     def search(self, tenant: str, terms: Sequence[str], *, scopes: Any, view: str = "as_reviewed",
                trust_rank: TrustRank = default_trust_rank, max_entries: int = 10, max_chars: int = 8000,
                include_tasks: bool = False, stale_after_days: int = 30, presumed_dropped_days: Optional[int] = None,
-               today: Optional[str] = None) -> SearchResult:
-        """The lifted 0.4.2 lexical search (`recant.store.search`), unchanged, over the entries `scopes` may see; it
-        ranks them as one pool. The Platform's gateway searches one scope per call and merges (contracts 002 §6.2).
+               today: Optional[str] = None, mode: str = "all") -> SearchResult:
+        """`mode="all"` (the default): the lifted 0.4.2 lexical search (`recant.store.search`), unchanged, over the
+        entries `scopes` may see; every term must be on an entry. `mode="any"` (1.0.0a2, `recant.memory.ranked`): an
+        entry carrying any salient term matches, ranked by a BM25-style score, stopwords dropped. Either ranks the
+        entries as one pool. The Platform's gateway searches one scope per call and merges (contracts 002 §6.2).
         Successors and replaced text come only from entries in `scopes`. Task staleness: `stale_after_days` and
         `presumed_dropped_days` against `today` (YYYY-MM-DD; default the latest day the tasks carry, as 0.4.2)."""
         from ..store.search import load_entries, load_tasks, search_memory
+        if mode not in ("all", "any"):
+            raise Refused(f"search mode is 'all' or 'any', not {mode!r}")
         stored = self.list(tenant, scopes=scopes)
         entries: list = load_entries(_Shim([s for s in stored if s.record_type == "memory"]), tenant, view, trust_rank)
         if include_tasks:
             entries += load_tasks(_Shim([s for s in stored if s.record_type == "task"]), tenant, trust_rank,
                                   stale_after_days=stale_after_days, today=today,
                                   presumed_dropped_days=presumed_dropped_days)
-        text, ids = search_memory(entries, list(terms), max_entries=max_entries, max_chars=max_chars)
+        if mode == "any":
+            from .ranked import search_ranked
+            text, ids = search_ranked(entries, [terms] if isinstance(terms, str) else list(terms), max_entries=max_entries, max_chars=max_chars)
+        else:
+            text, ids = search_memory(entries, list(terms), max_entries=max_entries, max_chars=max_chars)
         return SearchResult(text=text, ids=ids)
 
     # internals ---------------------------------------------------------------------------------------

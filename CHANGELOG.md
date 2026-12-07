@@ -4,6 +4,15 @@ What changed in each version, and the measurements behind the numbers the README
 comments use. Each measurement says what it was run on; none of it is a promise about your traffic. Measure your own
 with `recant bench` and `recant eval memory`.
 
+## 1.0.0a2
+
+- **Ranked any-term search**: `Store.search(..., mode="any")`. An entry matches if it carries any salient term of the
+  query; stopwords and one-letter words are dropped and plural and verb endings folded on both sides
+  (`recant.memory.ranked`). Matches are ranked by a BM25-style score over the pool searched, then the lifted status
+  rules (contested down, superseded only for a historical question or as a last resort, always marked), then the
+  later day, then the id. A bare string is accepted as one term string in this mode. `mode="all"`, the default, is
+  the lifted 0.4.2 search, unchanged. Two new conformance checks; both stores pass.
+
 ## 1.0.0a1
 
 The 1.0 rebuild's first pre-release. Everything in 0.4.2 (`b83b4bc`) comes across unchanged: the record format and

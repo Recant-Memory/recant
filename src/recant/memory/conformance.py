@@ -428,6 +428,47 @@ def check_search_tasks(make: Make) -> None:
     assert res.ids == [t["id"]] and "unconfirmed" in res.text
 
 
+def check_search_any_ranks_by_salient_terms(make: Make) -> None:
+    """1.0.0a2 `mode="any"`: any salient term matches, stopwords never do, a rare term outweighs a common one."""
+    s = make()
+    deploy = memory(claim="Aaron wants deploys scheduled on Tuesdays.", quote="deploy on Tuesdays")
+    lunch = memory(claim="The team lunch is on Fridays.", quote="lunch on Fridays")
+    other = memory(claim="The office has a new coffee machine.", quote="coffee")
+    for rec in (deploy, lunch, other):
+        _put(s, rec)
+        _put(s, {**rec, "status": {"state": "probation"}})
+    assert s.search(T, ["when should I schedule the deploy"], scopes=[PRIVATE]).ids == []     # all-terms: unchanged
+    res = s.search(T, ["when should I schedule the deploy"], scopes=[PRIVATE], mode="any")
+    assert res.ids == [deploy["id"]] and "match some term" in res.text
+    assert s.search(T, ["who brings lunch?"], scopes=[PRIVATE], mode="any").ids == [lunch["id"]]
+    assert s.search(T, ["the", "what", "is"], scopes=[PRIVATE], mode="any").ids == []          # stopwords only
+    assert s.search(T, ["the and of"], scopes=[PRIVATE], mode="any").text == "No terms given."
+    assert s.search(T, ["deploy"], scopes=[SHARED], mode="any").ids == []                      # scopes still bound
+    _raises(Refused, s.search, T, ["deploy"], scopes=[PRIVATE], mode="fuzzy")
+
+
+def check_search_any_is_deterministic_and_keeps_status_rules(make: Make) -> None:
+    s = make()
+    a, b = memory(claim="Billing runs monthly.", quote="x"), memory(claim="Billing runs monthly.", quote="x")
+    contested = memory(claim="Billing runs monthly.", quote="x")
+    old, new = memory(claim="Billing lives in Leeds."), memory(claim="Billing moved to York.")
+    for rec in (a, b, contested, new):
+        _put(s, rec)
+        _put(s, {**rec, "status": {"state": "probation"}})
+    _put(s, {**contested, "status": {"state": "live"}})
+    _put(s, {**contested, "status": {"state": "contested", "reason": "disputed"}})
+    _put(s, old)
+    _put(s, {**old, "status": {"state": "probation"}})
+    _put(s, {**old, "status": {"state": "superseded", "superseded_by": new["id"], "failure_class": "staleness"}})
+    first = s.search(T, ["billing monthly"], scopes=[PRIVATE], mode="any")
+    assert first.ids[:2] == sorted([a["id"], b["id"]]) and first.ids[2] == contested["id"]    # equal score: id order
+    assert old["id"] not in first.ids                                                          # superseded: held back
+    assert all(s.search(T, ["billing monthly"], scopes=[PRIVATE], mode="any").ids == first.ids for _ in range(3))
+    past = s.search(T, ["where was billing before"], scopes=[PRIVATE], mode="any")              # a historical question
+    assert old["id"] in past.ids and "SUPERSEDED" in past.text
+    assert s.search(T, ["billing monthly"], scopes=[PRIVATE], mode="any", max_entries=2).ids == first.ids[:2]
+
+
 def check_events_carry_no_content(make: Make) -> None:
     ev = Events()
     s = make()
