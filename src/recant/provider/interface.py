@@ -17,7 +17,10 @@ class Tier(IntEnum):
 
 @dataclass(frozen=True)
 class ContentBlock:
-    kind: Literal["text", "tool_use", "tool_result"]
+    """`thinking` and `redacted_thinking` (1.0.0a4) are the model's own reasoning, opaque: the text in `text`, the
+    vendor's `signature` (thinking) or `data` (redacted thinking). They go back exactly as they came, never marked for
+    the cache."""
+    kind: Literal["text", "tool_use", "tool_result", "thinking", "redacted_thinking"]
     text: Optional[str] = None
     tool_name: Optional[str] = None
     tool_input: Optional[dict[str, Any]] = None
@@ -25,6 +28,11 @@ class ContentBlock:
     is_error: bool = False
     cache: bool = False  # place a cache breakpoint after this block
     cache_ttl: Literal["5m", "1h"] = "5m"
+    signature: Optional[str] = None   # thinking: the vendor's signature, sent back unchanged
+    data: Optional[str] = None        # redacted thinking: the vendor's encrypted payload, sent back unchanged
+
+
+THINKING_KINDS = ("thinking", "redacted_thinking")
 
 
 def text(value: str, *, cache: bool = False, ttl: Literal["5m", "1h"] = "5m") -> ContentBlock:
@@ -43,6 +51,8 @@ class ToolSpec:
     description: str
     input_schema: dict[str, Any]
     strict: bool = True
+    cache: bool = False              # 1.0.0a4: a cache breakpoint after this tool (tools render first)
+    cache_ttl: Literal["5m", "1h"] = "5m"
 
 
 @dataclass(frozen=True)
@@ -69,7 +79,10 @@ class ModelRequest:
             raise ValueError("max_tokens must be positive")
         if not self.messages:
             raise ValueError("a request has at least one message")
-        marks = sum(b.cache for b in self.system) + sum(b.cache for m in self.messages for b in m.content)
+        if any(b.cache and b.kind in THINKING_KINDS for b in (*self.system, *(b for m in self.messages for b in m.content))):
+            raise ValueError("a thinking block takes no cache breakpoint")
+        marks = (sum(t.cache for t in self.tools) + sum(b.cache for b in self.system)
+                 + sum(b.cache for m in self.messages for b in m.content))
         if marks > MAX_CACHE_BREAKPOINTS:
             raise ValueError(f"at most {MAX_CACHE_BREAKPOINTS} cache breakpoints per request")
 
@@ -77,6 +90,14 @@ class ModelRequest:
         d = asdict(self)
         d["tier"] = int(self.tier) if self.tier is not None else None
         d.pop("session")              # metering, not request content: the request hash does not move with it
+        for b in (*d["system"], *(b for m in d["messages"] for b in m["content"])):
+            for k in ("signature", "data"):          # 1.0.0a4: absent unless set, so older requests hash as before
+                if b.get(k) is None:
+                    b.pop(k, None)
+        for t in d["tools"]:
+            if not t.get("cache"):
+                t.pop("cache", None)
+                t.pop("cache_ttl", None)
         return d
 
 

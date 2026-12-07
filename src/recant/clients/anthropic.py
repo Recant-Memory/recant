@@ -15,6 +15,10 @@ _CACHE = {"type": "ephemeral"}
 
 
 def _block(b: ContentBlock) -> dict[str, Any]:
+    if b.kind == "thinking":                              # 1.0.0a4: back exactly as it came, never cached
+        return {"type": "thinking", "thinking": b.text or "", "signature": b.signature or ""}
+    if b.kind == "redacted_thinking":
+        return {"type": "redacted_thinking", "data": b.data or ""}
     if b.kind == "text":
         out: dict[str, Any] = {"type": "text", "text": b.text or ""}
     elif b.kind == "tool_use":
@@ -24,7 +28,18 @@ def _block(b: ContentBlock) -> dict[str, Any]:
         if b.is_error:
             out["is_error"] = True
     if b.cache:
-        out["cache_control"] = dict(_CACHE) if b.cache_ttl == "5m" else {**_CACHE, "ttl": "1h"}
+        out["cache_control"] = _mark(b.cache_ttl)
+    return out
+
+
+def _mark(ttl: str) -> dict[str, Any]:
+    return dict(_CACHE) if ttl == "5m" else {**_CACHE, "ttl": "1h"}
+
+
+def _tool(t: Any) -> dict[str, Any]:
+    out = {"name": t.name, "description": t.description, "input_schema": t.input_schema, "strict": t.strict}
+    if getattr(t, "cache", False):
+        out["cache_control"] = _mark(t.cache_ttl)
     return out
 
 
@@ -47,8 +62,7 @@ def build_params(model: str, req: ModelRequest, *, supports_effort: bool, can_di
     if req.system:
         params["system"] = [_block(b) for b in req.system]
     if req.tools:
-        params["tools"] = [{"name": t.name, "description": t.description,
-                            "input_schema": t.input_schema, "strict": t.strict} for t in req.tools]
+        params["tools"] = [_tool(t) for t in req.tools]
     output_config: dict[str, Any] = {}
     if req.output_schema is not None:
         output_config["format"] = {"type": "json_schema", "schema": req.output_schema}
@@ -68,7 +82,12 @@ def _raw(message: Any) -> Completion:
             tool_input = b.input if isinstance(b.input, dict) else json.loads(b.input)
             blocks.append(ContentBlock(kind="tool_use", tool_name=b.name, tool_input=tool_input,
                                        tool_use_id=b.id))
-        # thinking and other block types carry nothing the caller reads
+        elif b.type == "thinking":                       # 1.0.0a4: kept, in order, to go back unchanged
+            blocks.append(ContentBlock(kind="thinking", text=getattr(b, "thinking", "") or "",
+                                       signature=getattr(b, "signature", "") or ""))
+        elif b.type == "redacted_thinking":
+            blocks.append(ContentBlock(kind="redacted_thinking", data=getattr(b, "data", "") or ""))
+        # other block types carry nothing the caller reads
     u = message.usage
     details = getattr(u, "output_tokens_details", None)
     usage = Usage(input=u.input_tokens or 0, output=u.output_tokens or 0,

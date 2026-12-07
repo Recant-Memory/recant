@@ -40,8 +40,10 @@ def segment_hashes(req) -> list[dict]:
     tools, then system blocks, then message blocks. Cache markers are left out of the bytes hashed, as the cache
     leaves them out of a prefix match. Two calls whose segment hashes agree up to a breakpoint can share that cache
     entry; where they first differ is the segment that moved. Hashes only: no text is kept."""
-    h = hashlib.sha256(canonical_json([asdict(t) for t in req.tools]).encode())
-    out = []
+    tools = [_tool_dict(t) for t in req.tools]
+    out = [{"at": f"tools.{i}", "hash": hashlib.sha256(canonical_json(tools[:i + 1]).encode()).hexdigest()[:16],
+            "ttl": t.cache_ttl} for i, t in enumerate(req.tools) if getattr(t, "cache", False)]   # 1.0.0a4
+    h = hashlib.sha256(canonical_json(tools).encode())
 
     def add(at: str, block) -> None:
         d = asdict(block)
@@ -57,6 +59,14 @@ def segment_hashes(req) -> list[dict]:
         for j, b in enumerate(m.content):
             add(f"messages.{i}.{j}", b)
     return out
+
+
+def _tool_dict(t) -> dict:
+    """A tool as the cache and the settings read it: without its cache mark (1.0.0a4), so hashes don't move."""
+    d = asdict(t)
+    d.pop("cache", None)
+    d.pop("cache_ttl", None)
+    return d
 
 
 def target_signature(targets) -> list[str]:
@@ -78,7 +88,7 @@ def setting_fingerprint(req) -> str:
         d.pop("cache_ttl", None)
         head = d
     body = {"model": req.model, "effort": req.effort, "max_tokens": req.max_tokens, "reasoning": req.reasoning,
-            "schema": req.output_schema, "tools": [asdict(t) for t in req.tools], "instructions": head}
+            "schema": req.output_schema, "tools": [_tool_dict(t) for t in req.tools], "instructions": head}
     return hashlib.sha256(canonical_json(body).encode()).hexdigest()[:16]
 
 
@@ -88,7 +98,7 @@ def setting_parts(req) -> dict:
     `system_prefix`, `system_suffix`). Hashes only."""
     first = req.system[0] if req.system else None
     body = {"model": req.model, "effort": req.effort, "max_tokens": req.max_tokens, "reasoning": req.reasoning,
-            "schema": req.output_schema, "tools": [asdict(t) for t in req.tools], "instructions": None}
+            "schema": req.output_schema, "tools": [_tool_dict(t) for t in req.tools], "instructions": None}
     prefix, suffix = system_hashes([{"type": "text", "text": first.text}] if first is not None else None)
     return {"setting_fp_rest": hashlib.sha256(canonical_json(body).encode()).hexdigest()[:16], "system_prefix": prefix,
             "system_suffix": suffix}
