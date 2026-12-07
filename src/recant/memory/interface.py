@@ -2,7 +2,7 @@
 
 A store implements a handful of primitives on a per-tenant transaction (`_Tx`); validation, the lifecycle, the
 cascade walk, purge and search are here, written once, so two stores cannot disagree on them. The conformance suite
-(`recant.memory.conformance`) checks any store against this behaviour."""
+(`recant.memory.conformance`) checks any store against this behavior."""
 from __future__ import annotations
 
 import abc
@@ -32,7 +32,7 @@ def now() -> str:
 
 
 class _Tx(abc.ABC):
-    """One tenant's transaction. Writes and purges in a tenant are serialised: a store holds the tenant's lock for the
+    """One tenant's transaction. Writes and purges in a tenant are serialized: a store holds the tenant's lock for the
     life of a write transaction. Everything a write transaction does is applied together or not at all."""
 
     @abc.abstractmethod

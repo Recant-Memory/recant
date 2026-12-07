@@ -4,6 +4,11 @@ What changed in each version, and the measurements behind the numbers the README
 comments use. Each measurement says what it was run on; none of it is a promise about your traffic. Measure your own
 with `recant bench` and `recant eval memory`.
 
+## 1.0.0a3
+
+- **American spelling** in comments, docs, prompts and tests (D-020). No public name and no emitted value changed; the
+  billing report still names an unlabeled key `"unlabelled"`.
+
 ## 1.0.0a2
 
 - **Ranked any-term search**: `Store.search(..., mode="any")`. An entry matches if it carries any salient term of the
@@ -170,7 +175,7 @@ run of the whole kit on 0.3.3 (November 2026), and a stricter scorer.
   - the bench's Quality section prints the verdict's own quality line, with the interval under "for reference";
   - "failed tasks" are now "runs that raised", and a task that ran and scored 0 is said to count in the pass rate;
   - a lever's prediction line says it is the saving over the arm's paired tasks;
-  - the eval's total spend counts its own estimate and the question drafting under the same `--out`, itemised;
+  - the eval's total spend counts its own estimate and the question drafting under the same `--out`, itemized;
   - `recant coverage --usage` gives no cost share when unpriced traffic went unseen, and says how to count it;
   - the feedback form says its minutes count from the first `recant` command;
   - the README says how to check the pass-through's bytes yourself, and that Claude Haiku 5.5 thinks by default (a
@@ -245,7 +250,7 @@ Sonnet 5.5 with tools, a sync writer on Haiku 5.5; 40 tasks; November 2026). Eac
 - **Coverage.** A share below 100% never prints as 100% (99.8%); an unpriced model is named as left out of the cost
   share. `recant feedback --store` now carries the store's unseen traffic by provider and public model; it carried only
   the bench's and the eval's. Each lever in the bundle carries its state beside its kind.
-- **Reports say what they mean.** The bill's reasoning share and the job's (of output tokens) are labelled; "per task"
+- **Reports say what they mean.** The bill's reasoning share and the job's (of output tokens) are labeled; "per task"
   latency is per run; "tool calls 0" on a wrapped host says tools are not metered; the billing line says the
   provider's bill is not reconciled; the levers header states what a weekly figure is scaled from.
 - **`recant eval memory`** leads with each arm's words-only score, adds a total spend line, the answer call's p95 and
@@ -260,7 +265,7 @@ Sonnet 5.5 with tools, a sync writer on Haiku 5.5; 40 tasks; November 2026). Eac
 ## 0.3.1
 
 The first release on PyPI, published from the public repository by trusted publishing. The library's code is 0.3.0's,
-with internal references taken out of its comments; no behaviour changed.
+with internal references taken out of its comments; no behavior changed.
 
 ## 0.3.0
 

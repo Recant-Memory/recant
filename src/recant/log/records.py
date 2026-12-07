@@ -94,7 +94,7 @@ class ModelCall(_Rec):
     via: Optional[str] = None                      # a tool that ran the calls itself and reported them (claude-code,
                                                    # claude-agent-sdk): metered, never changed by a lever
     billing: Optional[Literal["api_key", "subscription"]] = None   # how that tool's calls were paid for
-    calls: Optional[int] = None                    # this record stands for that many calls, totalled by the tool
+    calls: Optional[int] = None                    # this record stands for that many calls, totaled by the tool
 
 
 class MarkerSpan(BaseModel):

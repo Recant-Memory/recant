@@ -4,7 +4,7 @@
     entry_versions  every earlier state, keyed (tenant, id, n); removed with its entry
     purged          a tombstone per purged id, (tenant, id, purged_at), and nothing else
 
-Writes and purges in one tenant are serialised by a transaction-scoped advisory lock. The record is kept as the
+Writes and purges in one tenant are serialized by a transaction-scoped advisory lock. The record is kept as the
 lifted format's JSON and validated again on every read. Needs `psycopg` 3 (`pip install "recant[postgres]"`).
 `migrate()` creates or updates the schema; it is idempotent."""
 from __future__ import annotations

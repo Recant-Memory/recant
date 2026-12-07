@@ -129,7 +129,7 @@ def test_item_types_come_out_as_the_spec_describes(drafted):
 def test_a_noise_draft_records_the_search_that_would_contradict_it(drafted):
     layout, _, _, _, dlog, _ = drafted
     noise = [r for r in read_run(dlog.path, typed=False) if r["kind"] == "item_drafted" and r["origin"] == "noise"]
-    assert noise and all(r["search_terms"] == ["dashboard", "colour"] and r["prescreen_hits"] == 0 for r in noise)
+    assert noise and all(r["search_terms"] == ["dashboard", "color"] and r["prescreen_hits"] == 0 for r in noise)
     assert all(r["source_span"] for r in noise)             # the neighbourhood it was drafted from
 
 
@@ -434,7 +434,7 @@ def test_a_noise_draft_with_any_prescreen_hit_is_held_until_a_person_clears_it(w
 
     def noisy(model, req):
         day = re.search(r"Episode: notes/(\S+)\.md", req.messages[0].content[0].text).group(1)
-        terms = ["cache key", "outage"] if day.endswith("-01") else ["dashboard", "colour"]
+        terms = ["cache key", "outage"] if day.endswith("-01") else ["dashboard", "color"]
         return Raw((text(_json.dumps({"skip": False, "question": f"What did the team decide about the {day} rollout?",
                                       "search_terms": terms, "form": "decision"})),), "end_turn", Usage(input=10, output=10))
 

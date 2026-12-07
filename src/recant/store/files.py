@@ -34,7 +34,7 @@ def atomic_write(path: Path, data: bytes) -> None:
 @contextmanager
 def file_lock(lock_path: Path) -> Iterator[None]:
     """An exclusive advisory lock. Each holder opens its own descriptor, so it
-    serialises threads in one process as well as separate processes."""
+    serializes threads in one process as well as separate processes."""
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     with open(lock_path, "a+") as fh:
         fcntl.flock(fh.fileno(), fcntl.LOCK_EX)

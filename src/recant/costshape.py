@@ -701,7 +701,7 @@ class Report:
     def text(self, levers: Optional[list] = None, ledger: Optional[list] = None) -> str:
         """Three sections: cost (leaks, levers, predicted against realized), quality (what memory adds or
         costs, measured), health (loops, failures, retries, unmetered spend, unexpected traffic). Each item is
-        labelled automatic, opt-in or pointed out; a section with nothing to say says so."""
+        labeled automatic, opt-in or pointed out; a section with nothing to say says so."""
         days = (self.until - self.since) / 86400
         basis = self.calls or list(self.failed)             # the lead's span: the failed calls when none succeeded
         starts = [c["start"] for c in basis]
@@ -2217,7 +2217,7 @@ def worth_listing(lv: "Lever") -> bool:
 
 
 def live_checks(layout, tenant: str, host: HostShape, rep: "Report", *, prices: Optional[dict] = None) -> list[dict]:
-    """Each applied lever's check as of now, for a plain `recant cost`: the same check and judgement as the nightly
+    """Each applied lever's check as of now, for a plain `recant cost`: the same check and judgment as the nightly
     pass, once the lever's window is complete (50 runs or 7 days), computed in memory and written nowhere. Only the
     nightly pass records a check, and reverts a safe lever whose guard trips or that loses money."""
     out = []

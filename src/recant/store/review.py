@@ -60,7 +60,7 @@ MEMORY_DISCARD_REASONS = ("not_a_memory", "wrong_answer", "contradiction", "stal
 
 def memory_view(store: MemoryStore, layout, tenant: str, entry_id: str, *, context: int, reasons: list[str]) -> dict:
     """Everything a decision on one entry needs, from the store and the log: the record, the anchor with
-    its lines, every derived span with a line of context, the provenance colouring from the extraction that
+    its lines, every derived span with a line of context, the provenance coloring from the extraction that
     wrote it, the entry it was paired with, and the decisions so far."""
     from ..eval.view import span_view
     from ..log import read_run

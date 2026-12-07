@@ -79,7 +79,7 @@ class AnthropicBilling:
         return out
 
     def workspaces_of(self, secrets: dict[str, str]) -> dict[str, Optional[str]]:
-        """Each labelled key's workspace (None: the Default workspace)."""
+        """Each labeled key's workspace (None: the Default workspace)."""
         ids = self.key_ids(secrets)
         data = self._get("/v1/organizations/api_keys", [("limit", "100")])
         ws = {k["id"]: k.get("workspace_id") for k in data.get("data", [])}

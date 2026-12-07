@@ -44,7 +44,7 @@ HANDBOOK = "You are the support agent for Northwind Hardware, an online shop. An
         ("Bulk orders", "orders over 100 units get a quote from the trade desk within one business day."),
         ("Account access", "password resets go to the email on file; we never reset over chat."),
         ("Order changes", "an order can be changed until it is picked, usually within two hours."),
-        ("Cancellations", "a cancelled order is refunded in full if it has not shipped."),
+        ("Cancellations", "a canceled order is refunded in full if it has not shipped."),
         ("International", "we ship to Canada and Mexico; duties are collected at checkout."),
         ("Backorders", "a backordered item ships when stock arrives; the customer may cancel it at any time."),
         ("Installation", "we do not install; the product page lists certified installers by region."),

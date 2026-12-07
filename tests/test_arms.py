@@ -34,7 +34,7 @@ def suite(layout, machinery, tmp_path):
     items = [item("What caused the outage on the first?", "Cache key 1.", "notes/2026-01-01.md#L6-L6"),
              item("What caused the outage on the second?", "Cache key 2.", "notes/2026-01-02.md#L6-L6", hard=True),
              item("Which plan was chosen on the third?", "Plan 3.", "notes/2026-01-03.md#L3-L3"),
-             item("Was a dashboard colour ever chosen?", "nothing relevant", None, kind="noise"),
+             item("Was a dashboard color ever chosen?", "nothing relevant", None, kind="noise"),
              item("What did we stop believing on the fourth, and what replaced it?", "Vendor claim 4 was dropped.",
                   "notes/2026-01-04.md#L15-L15", kind="supersession", marker="reversal")]
     write_pool(layout, TENANT, "founding", items)
@@ -58,8 +58,8 @@ def scripted(model, req):
         words = [w for w in re.findall(r"[a-z]+", q.lower()) if w in ("outage", "plan", "dashboard", "believing")]
         return Raw((ContentBlock("tool_use", tool_name="grep", tool_input={"terms": words or ["zzz"]}, tool_use_id="t1"),), "tool_use", Usage(input=100, output=20))
     material = "\n".join(user_texts) + "\n" + "\n".join(b.text or "" for b in req.system)
-    if "dashboard" in q.lower() or "colour" in material and "dashboard" in q.lower():
-        return Raw((text("NOTHING RELEVANT: no colour is recorded."),), "end_turn", Usage(input=200, output=10, cache_read=300 if req.job == "eval_context" else 0))
+    if "dashboard" in q.lower() or "color" in material and "dashboard" in q.lower():
+        return Raw((text("NOTHING RELEVANT: no color is recorded."),), "end_turn", Usage(input=200, output=10, cache_read=300 if req.job == "eval_context" else 0))
     m = re.search(r"CAUSE: on (2026-01-0\d) the outage was caused by (cache key \d)", material)
     day = re.search(r"on the (\w+)", q).group(1)
     n = {"first": "1", "second": "2", "third": "3", "fourth": "4"}[day]

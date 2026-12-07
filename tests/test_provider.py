@@ -32,7 +32,7 @@ def records(log, kind):
 def test_tier_lookup_is_deterministic_and_a_candidate_may_name_its_model(machinery, log):
     p = FakeProvider(machinery, log, prices=PRICES)
     assert [p.resolve(req(tier=t)) for t in Tier] == ["model-small", "model-medium", "model-large"]
-    assert {p.resolve(req(tier=Tier.T2)) for _ in range(200)} == {"model-medium"}  # no randomised tail
+    assert {p.resolve(req(tier=Tier.T2)) for _ in range(200)} == {"model-medium"}  # no randomized tail
     assert p.resolve(req(model="model-large")) == "model-large"
     with pytest.raises(ValueError):
         ModelRequest(job="t", tier=Tier.T1, model="model-small", messages=(Message("user", (text("x"),)),), max_tokens=1)
