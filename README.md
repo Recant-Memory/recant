@@ -386,9 +386,15 @@ store.migrate()                                               # creates schema "
 
 store.put(tenant, scope, record, writer="gateway", source={"system": "github", "ref": "org/repo#12"})
 store.search(tenant, ["deploy"], scopes=[scope])             # the lexical search above, over the scopes given
+store.search(tenant, ["when can I deploy?"], scopes=[scope], mode="any")   # ranked: any salient term (1.0.0a2)
 store.plan_purge(tenant, [entry_id])                         # what a purge would remove
 store.purge(tenant, [entry_id], writer="gateway")            # the entry, every version, everything derived from it
 ```
+
+- **Two search modes.** `mode="all"` (the default) is the lifted search: every term must be on the entry.
+  `mode="any"` matches an entry carrying any salient term of the query (stopwords dropped, plural and verb endings
+  folded) and ranks by a BM25-style score, then status, then recency, then id, so the order is deterministic. Use it
+  for a question in a person's own words.
 
 - **Tenant and scope are yours.** Both are opaque strings. Every write carries a scope; every read names the scopes it
   may see (a list, or `ALL_SCOPES`). Recant filters by them; it never decides who may read what. The record's own

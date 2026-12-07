@@ -146,7 +146,7 @@ shows the traceback).
 - `recant.memory.PostgresStore(conninfo, schema="recant")` (extra `recant[postgres]`; `migrate()` first) and
   `InMemoryStore()`: one interface, `recant.memory.Store`.
 - `put(tenant, scope, record, writer=, notes=, source=, record_type=, move=)`; `get` / `list` / `versions` /
-  `search(..., scopes=)`: every read names its scopes (a list, or `ALL_SCOPES`). Tenant and scope are opaque strings
+  `search(..., scopes=, mode="all"|"any")` (`"any"`: ranked any-term, stopwords dropped, 1.0.0a2): every read names its scopes (a list, or `ALL_SCOPES`). Tenant and scope are opaque strings
   the caller supplies; Recant never decides access.
 - `plan_purge(tenant, ids)`, `purge(tenant, ids, writer=, cascade="purge"|"retire"|"none", expect=plan)`,
   `purge_source(tenant, system, ref, writer=)`, `purge_scope(tenant, scope, writer=)`: the entry and every version,

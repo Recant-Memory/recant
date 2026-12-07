@@ -50,5 +50,5 @@ def test_the_postgres_store_is_imported_only_when_asked_for():
 
 def test_the_package_exports_the_memory_layer_and_the_new_version():
     import recant
-    assert recant.__version__ == "1.0.0a1"
+    assert recant.__version__ == "1.0.0a2"
     assert recant.memory.InMemoryStore is InMemoryStore
