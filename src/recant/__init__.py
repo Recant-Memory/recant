@@ -11,7 +11,7 @@ Public API: `Store`, `Ledger`, `episodes`, `extract`, `harness`, `budget.fit`, `
 private and may move.
 """
 
-__version__ = "0.4.2"
+__version__ = "1.0.0a1"
 
 from .provider.interface import ModelClient  # noqa: E402
 from .store import MemoryStore as Store, TaskStore as Ledger, StoreLayout  # noqa: E402
@@ -21,5 +21,6 @@ from .extraction import extract  # noqa: E402 — a day's sessions into proposal
 from . import costshape  # noqa: E402 — the host's cost shape from metered calls
 from . import notes, levers  # noqa: E402 — managed notes; the safe levers on an Anthropic-shaped request
 from .wrap import wrap  # noqa: E402 — the drop-in path for a host on the raw SDK
+from . import memory  # noqa: E402 — 1.0: the store interface, the Postgres store, purge and cascade
 
-__all__ = ["ModelClient", "Store", "Ledger", "StoreLayout", "episodes", "budget", "extract", "harness", "costshape", "notes", "levers", "wrap"]
+__all__ = ["ModelClient", "Store", "Ledger", "StoreLayout", "episodes", "budget", "extract", "harness", "costshape", "notes", "levers", "wrap", "memory"]

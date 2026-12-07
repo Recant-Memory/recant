@@ -4,6 +4,29 @@ What changed in each version, and the measurements behind the numbers the README
 comments use. Each measurement says what it was run on; none of it is a promise about your traffic. Measure your own
 with `recant bench` and `recant eval memory`.
 
+## 1.0.0a1
+
+The 1.0 rebuild's first pre-release. Everything in 0.4.2 (`b83b4bc`) comes across unchanged: the record format and
+its six-state lifecycle, provenance, lexical search, metering, the provider client and wrapper, cost shaping, the eval
+harness, and the file store they run on. New beside it, `recant.memory`:
+
+- **One store interface** (`recant.memory.Store`) with two stores: `PostgresStore` (`pip install "recant[postgres]"`;
+  `store.migrate()` creates its schema) and `InMemoryStore` (tests, and a consumer with no database).
+- **A conformance suite** any store must pass (`recant.memory.conformance.CHECKS`); both stores pass it.
+- **Purge**: `purge(tenant, ids)` removes each entry and every version of it, and cascades along `derived_from`
+  (current and past versions, across scopes, within the tenant). `cascade="retire"` retires what derives instead;
+  `cascade="none"` refuses if anything does. `plan_purge` shows what would go; `purge(..., expect=plan)` refuses if
+  that changed. A purged id is never written again, nor named in `derived_from`. `purge_source` and `purge_scope`
+  purge by source and by scope.
+- **Source reference** on entries (`SourceRef`: system, ref, uri, revision); a purged source is fenced against late
+  writes.
+- **Caller-supplied scopes**: every write carries an opaque scope, every read names the scopes it may see. Recant
+  filters by them and never decides access.
+- **From 0.4.2 files**: `recant.memory.legacy.import_file_store` copies a tenant with full history into a 1.0 store;
+  `purge_file_store` gives a file store still in use the same purge.
+
+Publishing to PyPI is now started by hand (`gh workflow run publish.yml --ref <tag>`), never by pushing a tag.
+
 ## 0.4.2
 
 From the first check of 0.4.1's rule on real calls: a stranger's two-agent app, 30 tasks, its researcher's system

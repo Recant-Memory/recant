@@ -374,6 +374,35 @@ system_prompt = my_character + "\n\n" + served["core_text"] + "\n\n" + served["s
 A past corpus can go in instead of live sessions: `episodes.ingest(layout, TENANT, corpus_dir, allowlist)` copies
 what the allowlist admits, and `recant.harness.nominate` and `recant.harness.extract.Extractor` run over it.
 
+## Memory stores (1.0)
+
+`recant.memory` keeps the record format and lifecycle above in a database. Postgres is the store for anything that must
+last; `InMemoryStore` is the same interface for tests.
+
+```python
+from recant.memory import PostgresStore, ALL_SCOPES
+store = PostgresStore("postgresql://localhost/app")          # or $RECANT_DATABASE_URL; pip install "recant[postgres]"
+store.migrate()                                               # creates schema "recant"; idempotent
+
+store.put(tenant, scope, record, writer="gateway", source={"system": "github", "ref": "org/repo#12"})
+store.search(tenant, ["deploy"], scopes=[scope])             # the lexical search above, over the scopes given
+store.plan_purge(tenant, [entry_id])                         # what a purge would remove
+store.purge(tenant, [entry_id], writer="gateway")            # the entry, every version, everything derived from it
+```
+
+- **Tenant and scope are yours.** Both are opaque strings. Every write carries a scope; every read names the scopes it
+  may see (a list, or `ALL_SCOPES`). Recant filters by them; it never decides who may read what. The record's own
+  `scope` field is its topic, as in format 1.
+- **Purge is real.** The entry and every version go, in one transaction. Cascade follows `derived_from` (in current
+  and past versions, across scopes, never across tenants); `cascade="retire"` retires what derives instead,
+  `cascade="none"` refuses if anything does. A purged id can't be written again or derived from. What a purge can't
+  reach: copies outside the store (a 0.4.2 run log, your prompt cache, backups); the receipt says so.
+- **Sources.** `source=` records where an entry came from outside Recant. `purge_source` removes everything from one
+  source and fences it against late writes (`readmit_source=True` lets a write bring it back).
+- **Conformance.** `recant.memory.conformance.CHECKS` is the suite any store must pass.
+- **From 0.4.2 files.** `recant.memory.legacy.import_file_store(layout, tenant, store, scope=..., writer=...)` copies a
+  tenant with full history; `purge_file_store` purges a file store still in use (stop its writers first).
+
 ## Measure it yourself
 
 Three commands measure Recant on your own agent, against not using it, and send us numbers. Each writes `report.md` and

@@ -141,6 +141,19 @@ shows the traceback).
   `recant.clients.anthropic.AnthropicClient` is the reference implementation.
 - `recant.harness` — the eval harness: draft questions from your episodes, judge answers, compare arms against grep.
 
+## Memory stores (1.0)
+
+- `recant.memory.PostgresStore(conninfo, schema="recant")` (extra `recant[postgres]`; `migrate()` first) and
+  `InMemoryStore()`: one interface, `recant.memory.Store`.
+- `put(tenant, scope, record, writer=, notes=, source=, record_type=, move=)`; `get` / `list` / `versions` /
+  `search(..., scopes=)`: every read names its scopes (a list, or `ALL_SCOPES`). Tenant and scope are opaque strings
+  the caller supplies; Recant never decides access.
+- `plan_purge(tenant, ids)`, `purge(tenant, ids, writer=, cascade="purge"|"retire"|"none", expect=plan)`,
+  `purge_source(tenant, system, ref, writer=)`, `purge_scope(tenant, scope, writer=)`: the entry and every version,
+  cascading along `derived_from`. Purged ids are tombstoned.
+- `recant.memory.conformance.CHECKS`: the suite any store must pass. `recant.memory.legacy`: import from and purge a
+  0.4.2 file store.
+
 ## Files
 
 - CHANGELOG.md — each version's changes, and the measurements behind the README's numbers and the defaults.

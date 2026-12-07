@@ -7,7 +7,7 @@ from pathlib import Path
 
 LIB = Path(__file__).resolve().parents[1]
 DEPENDENCIES = {"pydantic", "yaml", "ulid"}                   # pyproject's dependencies, by import name
-EXTRAS = {"anthropic", "httpx", "httpx2", "pytest", "openai"}   # the [anthropic] and [test] extras, and what the SDKs send through
+EXTRAS = {"anthropic", "httpx", "httpx2", "pytest", "openai", "psycopg", "psycopg_pool"}   # the [anthropic], [postgres] and [test] extras, and what the SDKs send through
 PATHS = ["/" + "Users" + "/", "/" + "home" + "/"]
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache", "build", "dist"}
 

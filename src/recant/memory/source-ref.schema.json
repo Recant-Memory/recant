@@ -1,0 +1,50 @@
+{
+  "additionalProperties": false,
+  "description": "Where an entry came from outside Recant. Every part is opaque to Recant: `system` names the outside system\n(\"github\"), `ref` the stable id there (\"greyi-inc/x#12\"), `uri` a link, `revision` the version that was read.",
+  "properties": {
+    "ref": {
+      "maxLength": 2000,
+      "title": "Ref",
+      "type": "string"
+    },
+    "revision": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Revision"
+    },
+    "system": {
+      "maxLength": 200,
+      "title": "System",
+      "type": "string"
+    },
+    "uri": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Uri"
+    }
+  },
+  "required": [
+    "system",
+    "ref"
+  ],
+  "title": "SourceRef",
+  "type": "object",
+  "x-format": "source-ref",
+  "x-format-version": 1
+}

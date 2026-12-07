@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recant"
-version = "0.4.2"         # see CHANGELOG.md (above the empty 0.0.1 name reservation on PyPI)
+version = "1.0.0a1"       # see CHANGELOG.md (above the empty 0.0.1 name reservation on PyPI)
 description = "See what your Anthropic calls cost and what you'd save, with one line: recant.wrap(client), then recant cost and recant apply. Prompt-caching savings that change nothing the model sees, checked against their prediction; managed memory; and the bench that proves both."
 readme = "README.md"
 keywords = ["LLM cost", "Anthropic", "Claude", "prompt caching", "agent", "token usage", "cost tracking", "memory"]
@@ -34,13 +34,14 @@ recant = "recant.cli:main"          # `recant cost`
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=1,<2"]
-test = ["pytest>=8", "anthropic>=1,<2"]      # the tests import the reference client
+postgres = ["psycopg[binary]>=3.1,<4"]     # recant.memory.PostgresStore
+test = ["pytest>=8", "anthropic>=1,<2", "psycopg[binary]>=3.1,<4", "psycopg-pool>=3.2,<4"]      # the tests import the reference client; the Postgres store's tests run on localhost:5435
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-recant = ["schemas/*.json", "defaults/*.yaml", "defaults/v2/*.yaml", "_commit"]   # v2: the opt-in memory v2 machinery
+recant = ["schemas/*.json", "memory/*.json", "defaults/*.yaml", "defaults/v2/*.yaml", "_commit"]   # v2: the opt-in memory v2 machinery
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

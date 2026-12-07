@@ -1,10 +1,10 @@
-# Publish to PyPI by trusted publishing when a version tag (v*) is pushed. No token is stored anywhere: PyPI trusts
-# this workflow, in this repository, running in the `pypi` environment.
+# Publish to PyPI by trusted publishing. No token is stored anywhere: PyPI trusts this workflow, in this repository,
+# running in the `pypi` environment. Started by hand on a version tag, never by pushing one (1.0: tags are pushed by
+# the build; publishing is the owner's call):  gh workflow run publish.yml --ref v1.0.0
 name: publish
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
