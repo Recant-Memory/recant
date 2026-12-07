@@ -153,8 +153,8 @@ def test_noise_opens_the_way_answerable_questions_open_or_it_is_refused(world):
         want = re.search(r"must open with the word: (\w+)", user).group(1)
         asked.append(want)
         day = re.search(r"Episode: notes/(\S+)\.md", user).group(1)
-        q = f"{want} did nobody check the {day} dashboard colour?" if day.endswith("-04") else f"Did anyone check the {day} dashboard colour?"
-        return Raw((text(json.dumps({"skip": False, "question": q, "search_terms": ["dashboard", "colour"], "form": "status"})),), "end_turn", Usage(input=5, output=5))
+        q = f"{want} did nobody check the {day} dashboard color?" if day.endswith("-04") else f"Did anyone check the {day} dashboard color?"
+        return Raw((text(json.dumps({"skip": False, "question": q, "search_terms": ["dashboard", "color"], "form": "status"})),), "end_turn", Usage(input=5, output=5))
 
     spans = [Span("root_cause", f"notes/2026-01-0{d}.md#L6-L6", f"notes/2026-01-0{d}.md", 6, 6, "q") for d in (4, 5)]
     with run(layout, m, "draft") as log:

@@ -55,7 +55,7 @@ extractor:
         is a memory: write it dated ("13,500 as of 2026-09-01"); a later value supersedes it.
       - transient_metric: a number on its way somewhere (a test count climbing, a timing).
       - dead_pointer: a path, id or handle that will not be there later.
-      - protocol_exhaust: heartbeats, acknowledgements, the agent narrating its next step.
+      - protocol_exhaust: heartbeats, acknowledgments, the agent narrating its next step.
       - task: work to do or done, a bug report, a feature request, an open item. Working state is not a memory.
       - restates: the same moment is stated more completely elsewhere in the lines shown.
       - no_proposition: nothing here changes a future decision.
@@ -64,7 +64,7 @@ extractor:
       Otherwise verdict memory, with exactly these fields.
       - claim: the proposition in one or two sentences, written to be read cold by someone with no context.
         State what was directed, decided, diagnosed or established. Never give the principal a reason, motive or
-        judgement unless the lines quote them giving it. Never use "the principal said" phrasing: state the claim.
+        judgment unless the lines quote them giving it. Never use "the principal said" phrasing: state the claim.
       - kind: stated (someone asserted it as a fact or preference), observed (something was seen to happen or
         was read off a tool), concluded (reasoned to from evidence), directive (someone told the agent how to
         act or what to do from now on).
@@ -126,7 +126,7 @@ extractor:
       future situation. One stated fact, one memory: a message giving a supplier, an account number and a date is three
       memories, each with its own quote and lines. Do not split one fact, and do not merge separate ones. Fields:
       - claim: the proposition in one or two sentences, read cold by someone with no context. State what was directed,
-        decided, diagnosed or established. Never give the principal a reason, motive or judgement unless the lines quote
+        decided, diagnosed or established. Never give the principal a reason, motive or judgment unless the lines quote
         them giving it. Never "the principal said": state the claim.
       - kind: stated (asserted as a fact or preference), observed (seen to happen or read off a tool), concluded (reasoned
         to from evidence), directive (the agent was told how to act or what to do from now on).
@@ -162,7 +162,7 @@ extractor:
         ("13,500 as of 2026-09-01"); a later value supersedes it.
       - transient_metric: a number on its way somewhere (a test count climbing, a timing).
       - dead_pointer: a path, id or handle that will not be there later.
-      - protocol_exhaust: heartbeats, acknowledgements, the agent narrating its next step.
+      - protocol_exhaust: heartbeats, acknowledgments, the agent narrating its next step.
       - task: (only when the answer has no tasks list) the moment is work, for the task ledger's own pass.
       - restates: the same fact is stated more completely elsewhere in the lines shown.
       - no_proposition: nothing here changes a future decision.
@@ -199,7 +199,7 @@ extractor:
 
       Reply with verdict task, or verdict not_a_task with a reason:
       - is_memory: the moment is a standing rule, decision, diagnosis or preference, not a piece of work.
-      - protocol_exhaust: a heartbeat, an acknowledgement, the agent narrating its next step.
+      - protocol_exhaust: a heartbeat, an acknowledgment, the agent narrating its next step.
       - gauge_reading: a value that was true that day, not work.
       - no_proposition: nothing here is work to be done or done.
 

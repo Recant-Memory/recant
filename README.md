@@ -556,7 +556,7 @@ else is an estimate, an upper bound, or not sized at all.
 
 Every file Recant writes has a schema in `recant/schemas/`: the memory record, the task record, the eval item, the
 log record, the machinery artifact and kernel. One JSON object per log line; markdown with frontmatter per memory.
-A session file is lines of `[<session>#L<n>] User|Assistant|Tool: <text>`, a continuation line labelled with two
+A session file is lines of `[<session>#L<n>] User|Assistant|Tool: <text>`, a continuation line labeled with two
 spaces (`EPISODE_FORMAT_VERSION`, grammar in `recant/store/hot.py`). Since version 2 a tool line whose call itself
 failed is written `Tool: ✗ <name>: …` (`append("tool", text, failed=True)`): extraction keeps no memory whose only
 evidence is the agent's own failed call, its retries, or the agent's own account of one.
@@ -588,6 +588,6 @@ limits: it finds and applies savings, and a ceiling, if you want one, goes aroun
 
 `CHANGELOG.md`: what changed in each version, and the measurements behind the numbers here and in the defaults.
 
-## Licence
+## License
 
 Apache-2.0. See `LICENSE`.

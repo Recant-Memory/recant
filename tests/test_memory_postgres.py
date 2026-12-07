@@ -43,7 +43,7 @@ def test_a_row_that_no_longer_validates_fails_loudly(pg_store, pg_schema):
     s = pg_store()
     rec = memory()
     s.put("t", "s", rec, writer="w")
-    pg_schema.execute(f"UPDATE {SCHEMA}.entries SET record = jsonb_set(record, '{{kind}}', '\"rumour\"')")
+    pg_schema.execute(f"UPDATE {SCHEMA}.entries SET record = jsonb_set(record, '{{kind}}', '\"rumor\"')")
     with pytest.raises(StoreError):
         s.get("t", rec["id"], scopes=ALL_SCOPES)
 
@@ -143,9 +143,9 @@ def test_a_corrupt_row_outside_the_scopes_is_not_read(pg_store, pg_schema):
     s.put("t", "private", hidden, writer="w")
     s.put("t", "private", moved, writer="w")
     s.put("t", "shared", moved, writer="w", move=True)
-    pg_schema.execute(f"UPDATE {SCHEMA}.entries SET record = jsonb_set(record, '{{kind}}', '\"rumour\"') WHERE id = %s",
+    pg_schema.execute(f"UPDATE {SCHEMA}.entries SET record = jsonb_set(record, '{{kind}}', '\"rumor\"') WHERE id = %s",
                       (hidden["id"],))
-    pg_schema.execute(f"UPDATE {SCHEMA}.entry_versions SET record = jsonb_set(record, '{{kind}}', '\"rumour\"')")
+    pg_schema.execute(f"UPDATE {SCHEMA}.entry_versions SET record = jsonb_set(record, '{{kind}}', '\"rumor\"')")
     with pytest.raises(NotFound):
         s.get("t", hidden["id"], scopes=["shared"])
     assert s.versions("t", moved["id"], scopes=["shared"]) == []

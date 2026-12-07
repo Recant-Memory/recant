@@ -70,7 +70,7 @@ def reconcile(calls: list[dict], billed: list[BilledUsage], *, key_ids: dict[str
               tolerance: float = 0.01) -> list[dict]:
     """Per (day, key label, model) over `days`: what was billed, what was metered, and the difference both ways, in
     tokens and (where a price applies) dollars. Batch calls are billed at half; `prices` rows carry batch_factor.
-    `label_of(call)` names the key a call spent; billed rows on a key the consumer did not name are labelled by id.
+    `label_of(call)` names the key a call spent; billed rows on a key the consumer did not name are labeled by id.
     A difference under `tolerance` of the billed tokens (rounding) is not reported."""
     by_id = {v: k for k, v in key_ids.items()}
     met: dict = {}

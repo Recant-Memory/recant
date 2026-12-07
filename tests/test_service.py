@@ -1,4 +1,4 @@
-"""The service: search over the warm tier with status travelling, the manifest, coverage, and the two
+"""The service: search over the warm tier with status traveling, the manifest, coverage, and the two
 service arms end to end against a scripted reader, with exposure counted."""
 import json
 import re
@@ -73,7 +73,7 @@ def world(layout, machinery, tmp_path):
              item("What caused the outage on the second?", "Cache key 2.", "notes/2026-01-02.md#L6-L6", hard=True),
              item("Which plan was chosen on the third?", "Plan 3.", "notes/2026-01-03.md#L3-L3"),
              item("Which timeout was set on the fifth?", "50 seconds.", "notes/2026-01-05.md#L8-L8"),          # never extracted
-             item("Was a dashboard colour ever chosen?", "nothing relevant", None, kind="noise"),
+             item("Was a dashboard color ever chosen?", "nothing relevant", None, kind="noise"),
              item("What did we stop believing on the fourth, and what replaced it?", "Vendor claim 4 was dropped.",
                   "notes/2026-01-04.md#L15-L15", kind="supersession", marker="reversal")]
     write_pool(layout, TENANT, "founding", items)
@@ -141,7 +141,7 @@ def scripted(model, req):
     material = "\n".join(user_texts) + "\n" + "\n".join(b.text or "" for b in req.system)
     usage = Usage(input=200, output=12, cache_read=900 if req.job in ("eval_service_context", "eval_service_budget", "eval_service_retrieval") else 0)
     if "dashboard" in q:
-        return Raw((text("NOTHING RELEVANT: no colour is recorded."),), "end_turn", usage)
+        return Raw((text("NOTHING RELEVANT: no color is recorded."),), "end_turn", usage)
     if "believing" in q:
         return Raw((text("Vendor claim 4 was dropped." if "dropped" in material else "NOTHING RELEVANT"),), "end_turn", usage)
     if "plan" in q:

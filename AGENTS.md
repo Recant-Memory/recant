@@ -48,6 +48,7 @@ Rules:
 - `src/recant/wrap.py` is the wrapper; `costshape.py` the report, the levers and the prices; `cli.py` the commands.
 - The wrapper must never break the host's call: a failure in Recant's own code sends the call as built and is
   counted in the friction log (`tests/test_wrap_never_breaks_the_host.py`). Keep that true.
+- American spelling everywhere: code, identifiers, comments, docs, CLI text. A published name that changes keeps its old form as an alias.
 - The library sends nothing anywhere and keeps no prompt or reply text in its log; a change that would is out of scope.
 - Every user-visible number states what it rests on. Add a test with each change; a test that asserts nothing is
   worse than none.

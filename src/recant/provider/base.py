@@ -86,7 +86,7 @@ class BaseProvider:
     # arithmetic -------------------------------------------------------------
     def resolve(self, req: ModelRequest) -> str:
         """A request's model if it names one, else the routing table's entry for
-        its tier. Deterministic: there is no randomised tail here."""
+        its tier. Deterministic: there is no randomized tail here."""
         return req.model if req.model is not None else self.machinery.artifact.routing[int(req.tier)]
 
     def cost_usd(self, model: str, usage: Usage, *, batch: bool = False) -> Optional[float]:

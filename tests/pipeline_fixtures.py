@@ -76,8 +76,8 @@ def scripted(model, req):
     if req.job == "draft_noise":
         a = int(re.search(r"moment is lines (\d+)-", user).group(1))
         day = re.search(r"Episode: notes/(\S+)\.md", user).group(1)
-        return _raw({"skip": False, "question": f"What colour was the dashboard on {day} near line {a}?",
-                     "search_terms": ["dashboard", "colour"]})
+        return _raw({"skip": False, "question": f"What color was the dashboard on {day} near line {a}?",
+                     "search_terms": ["dashboard", "color"]})
     if req.job == "draft_seeded":
         if "unanswerable" in user:
             return _raw({"answerable": False, "candidate_answer": "", "episode_path": "", "answer_start_line": 0,

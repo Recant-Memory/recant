@@ -134,7 +134,7 @@ class InMemoryStore(Store):
 
     @contextmanager
     def _tx(self, tenant: str, *, write: bool) -> Iterator[_Tx]:
-        with self._lock:                         # one lock for the store: the simplest serialisation there is
+        with self._lock:                         # one lock for the store: the simplest serialization there is
             data = self._tenants.setdefault(tenant, _Data())
             tx = _MemTx(data)
             yield tx
