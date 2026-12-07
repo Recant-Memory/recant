@@ -4,6 +4,16 @@ What changed in each version, and the measurements behind the numbers the README
 comments use. Each measurement says what it was run on; none of it is a promise about your traffic. Measure your own
 with `recant bench` and `recant eval memory`.
 
+## 1.0.0a4
+
+- **Thinking blocks are kept.** `ContentBlock` takes the kinds `thinking` (text, `signature`) and `redacted_thinking`
+  (`data`). The Anthropic client keeps them in an answer, in order, and renders them back unchanged, so a caller can
+  pass them back across tool rounds. A thinking block takes no cache breakpoint.
+- **A tool can carry a cache breakpoint** (`ToolSpec.cache`, `cache_ttl`), for a request with no system prompt. Tool
+  marks count toward the four.
+- `extends_previous` and the segment hashes ignore cache marks; request hashes of requests without the new fields are
+  unchanged.
+
 ## 1.0.0a3
 
 - **American spelling** in comments, docs, prompts and tests (D-020). No public name and no emitted value changed; the

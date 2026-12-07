@@ -41,7 +41,7 @@ class BaseProvider:
         `last`: the history to read and update instead of the provider's own (a batch stages its updates until it is
         submitted)."""
         last = self._last if last is None else last
-        msgs = [canonical_json(asdict(m)) for m in req.messages]
+        msgs = [canonical_json(_uncached(asdict(m))) for m in req.messages]   # 1.0.0a4: a moved breakpoint is no edit
         key = (req.job, req.session)
         prev = last.get(key)
         last[key] = msgs
@@ -205,6 +205,11 @@ class BaseProvider:
         return ModelResponse(model_id=model, content=raw.content, stop_reason=raw.stop_reason,
                              usage=raw.usage, cost_usd=cost, request_id=raw.request_id,
                              latency_ms=latency_ms, billed_usd=getattr(raw, "billed_usd", None))
+
+
+def _uncached(m: dict) -> dict:
+    """A message without its blocks' cache marks: moving a breakpoint changes nothing the model reads."""
+    return {**m, "content": [{k: v for k, v in b.items() if k not in ("cache", "cache_ttl")} for b in m.get("content", ())]}
 
 
 def _usage_dict(u: Usage) -> dict[str, int]:

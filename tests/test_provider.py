@@ -175,8 +175,8 @@ def test_the_adapter_maps_a_response_into_our_shape(machinery, log):
     client = StubClient()
     out = AnthropicProvider(machinery, log, client=client, prices=PRICES).call(req("q", tier=Tier.T2))
     assert client.created[0]["model"] == "model-medium"
-    assert [b.kind for b in out.content] == ["text", "tool_use"]      # thinking blocks carry nothing we read
-    assert out.content[1].tool_input == {"q": "café"}                 # parsed, never string-matched
+    assert [b.kind for b in out.content] == ["thinking", "text", "tool_use"]   # 1.0.0a4: thinking kept, in order
+    assert out.content[2].tool_input == {"q": "café"}                 # parsed, never string-matched
     assert out.usage == Usage(input=11, output=7, cache_read=300, cache_write=0)
     assert out.request_id == "req_1" and out.stop_reason == "tool_use"
     assert out.cost_usd == pytest.approx((11 * 2.0 + 300 * 2.0 * 0.1 + 7 * 10.0) / 1e6)
@@ -345,3 +345,59 @@ def test_a_failed_batch_result_logs_the_0_4_1_fields_too(machinery, log):
     calls = records(log, "model_call")
     failed = [c for c in calls if c["custom_id"] == "b"]
     assert failed and failed[0]["error"] and failed[0]["setting_fp_rest"] and failed[0]["system_prefix"] is not None
+
+
+def test_thinking_blocks_come_back_in_order_and_go_back_unchanged():
+    """1.0.0a4: thinking and redacted thinking are kept in the answer's order and rendered back exactly."""
+    from recant.clients.anthropic import AnthropicClient
+    msg = _sdk_message(content=[SimpleNamespace(type="text", text="first"),
+                                SimpleNamespace(type="thinking", thinking="", signature="sig-1"),
+                                SimpleNamespace(type="redacted_thinking", data="enc-1"),
+                                SimpleNamespace(type="tool_use", id="tu1", name="search", input={"q": "x"})])
+    got = AnthropicClient(StubClient(message=msg)).complete(req("q", model="model-medium"))
+    assert [b.kind for b in got.content] == ["text", "thinking", "redacted_thinking", "tool_use"]
+    assert got.content[1].signature == "sig-1" and got.content[2].data == "enc-1"
+    r = ModelRequest(job="t", model="m", max_tokens=8,
+                     messages=(Message("user", (text("q"),)), Message("assistant", got.content),
+                               Message("user", (ContentBlock("tool_result", text="r", tool_use_id="tu1", cache=True),))))
+    sent = build_params("m", r, supports_effort=False)["messages"][1]["content"]
+    assert sent == [{"type": "text", "text": "first"},
+                    {"type": "thinking", "thinking": "", "signature": "sig-1"},
+                    {"type": "redacted_thinking", "data": "enc-1"},
+                    {"type": "tool_use", "id": "tu1", "name": "search", "input": {"q": "x"}}]
+
+
+def test_a_thinking_block_takes_no_breakpoint_and_tool_marks_count():
+    q = (Message("user", (text("q"),)),)
+    with pytest.raises(ValueError, match="thinking"):
+        ModelRequest(job="t", model="m", max_tokens=1, messages=(*q, Message("assistant", (
+            ContentBlock("thinking", text="", signature="s", cache=True),)), Message("user", (text("go"),))))
+    tools = tuple(ToolSpec(f"t{i}", "d", {}, cache=True) for i in range(3))
+    with pytest.raises(ValueError, match="cache"):
+        ModelRequest(job="t", model="m", max_tokens=1, tools=tools, system=(text("s", cache=True), text("u", cache=True)),
+                     messages=q)
+    r = ModelRequest(job="t", model="m", max_tokens=1, tools=(ToolSpec("a", "d", {}), ToolSpec("b", "d", {}, cache=True)),
+                     messages=q)
+    p = build_params("m", r, supports_effort=False)
+    assert "cache_control" not in p["tools"][0] and p["tools"][1]["cache_control"] == {"type": "ephemeral"}
+    one_h = build_params("m", ModelRequest(job="t", model="m", max_tokens=1, messages=q,
+                                           tools=(ToolSpec("a", "d", {}, cache=True, cache_ttl="1h"),)),
+                         supports_effort=False)
+    assert one_h["tools"][0]["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+
+
+def test_new_fields_leave_older_request_hashes_and_moved_marks_alone():
+    """The request hash of a request without the 1.0.0a4 fields is what it was; moving a mark is not an edit."""
+    from recant.log.hashing import request_hash
+    from recant.provider.base import BaseProvider
+    r = ModelRequest(job="t", model="m", max_tokens=1, tools=(ToolSpec("a", "d", {}),), messages=(Message("user", (text("q"),)),))
+    d = r.to_dict()
+    assert "signature" not in d["messages"][0]["content"][0] and "cache" not in d["tools"][0]
+    assert request_hash(d) == request_hash(ModelRequest(job="t", model="m", max_tokens=1, tools=(ToolSpec("a", "d", {}),),
+                                                        messages=(Message("user", (text("q"),)),)).to_dict())
+    p = BaseProvider.__new__(BaseProvider)
+    p._last = {}
+    a = (Message("user", (text("q", cache=True),)),)
+    b = (Message("user", (text("q"),)), Message("assistant", (text("a"),)), Message("user", (text("n", cache=True),)))
+    assert p._extends(ModelRequest(job="j", model="m", max_tokens=1, messages=a)) is None
+    assert p._extends(ModelRequest(job="j", model="m", max_tokens=1, messages=b)) is True
