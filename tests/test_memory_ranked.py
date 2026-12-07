@@ -67,6 +67,8 @@ def test_caps_hold_and_the_order_is_stable(store):
     assert store.search(T, ["deploy checklist"], scopes=[PRIVATE], mode="any", max_entries=3).ids == full.ids[:3]
     small = store.search(T, ["deploy checklist"], scopes=[PRIVATE], mode="any", max_chars=400)
     assert 0 < len(small.ids) < 6 and small.ids == full.ids[:len(small.ids)]
+    for cap in range(50, 1200, 37):                                            # code review r1: the whole text fits
+        assert len(store.search(T, ["deploy checklist"], scopes=[PRIVATE], mode="any", max_chars=cap).text) <= cap
 
 
 def test_tasks_join_only_when_asked(store):

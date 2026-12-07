@@ -122,18 +122,21 @@ def search_ranked(entries: Sequence, terms: Sequence[str], *, max_entries: int, 
     scored.sort(key=lambda s: s[2].id)                      # last tie-break: the id
     scored.sort(key=lambda s: s[2].day, reverse=True)       # then a later day first among equals (stable sorts)
     scored.sort(key=lambda s: (-s[0], s[1]))                # score, then status rank
-    out, ids, used = [], [], 0
+    total = len(scored)
+
+    def head(shown: int) -> str:
+        return (f"{total} entr{'y' if total == 1 else 'ies'} match some term; showing {shown}." if total
+                else "No entry carries any of the terms.")
+    # code review r1: unlike the lifted search, the whole text (head and separators too) stays within max_chars
+    out, ids, used = [], [], len(head(total))
     for _, _, e in scored:
         block = e.render()
-        if len(ids) >= max_entries or used + len(block) > max_chars:
+        if len(ids) >= max_entries or used + 2 + len(block) > max_chars:
             break
         out.append(block)
         ids.append(e.id)
-        used += len(block)
-    total = len(scored)
-    head = (f"{total} entr{'y' if total == 1 else 'ies'} match some term; showing {len(ids)}." if total
-            else "No entry carries any of the terms.")
-    return head + ("\n\n" + "\n\n".join(out) if out else ""), ids
+        used += 2 + len(block)
+    return head(len(ids)) + ("\n\n" + "\n\n".join(out) if out else ""), ids
 
 
 __all__ = ["STOPWORDS", "fold", "is_stopword", "query_tokens", "search_ranked", "tokens", "words"]
