@@ -4735,6 +4735,11 @@
           "default": 0,
           "title": "Reasoning",
           "type": "integer"
+        },
+        "web_search_requests": {
+          "default": 0,
+          "title": "Web Search Requests",
+          "type": "integer"
         }
       },
       "required": [

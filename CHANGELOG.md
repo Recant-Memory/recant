@@ -4,6 +4,16 @@ What changed in each version, and the measurements behind the numbers the README
 comments use. Each measurement says what it was run on; none of it is a promise about your traffic. Measure your own
 with `recant bench` and `recant eval memory`.
 
+## 1.0.0a5
+
+- **Server tools** (tools the provider runs itself, such as web search): a request's `tools` may hold a `ServerTool`
+  (`type`, `name`, `options`), sent as the vendor names it. Its blocks come back as `ContentBlock(kind="server")`
+  with the vendor's JSON in `raw`, and go back unchanged. A text block keeps the provider's `citations`.
+- **Searches are metered.** `Usage.web_search_requests` counts a call's server web searches; a price row's optional
+  `web_search` is USD per search, added to the call's cost (no batch discount). The log's usage carries the count only
+  when there were searches, so other records read as before. Request hashes of requests without the new fields are
+  unchanged.
+
 ## 1.0.0a4
 
 - **Thinking blocks are kept.** `ContentBlock` takes the kinds `thinking` (text, `signature`) and `redacted_thinking`

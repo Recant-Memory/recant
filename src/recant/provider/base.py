@@ -213,8 +213,11 @@ def _uncached(m: dict) -> dict:
 
 
 def _usage_dict(u: Usage) -> dict[str, int]:
-    return {"input": u.input, "output": u.output, "cache_read": u.cache_read, "cache_write": u.cache_write, "reasoning": u.reasoning,
-            "cache_write_long": u.cache_write_long}
+    out = {"input": u.input, "output": u.output, "cache_read": u.cache_read, "cache_write": u.cache_write, "reasoning": u.reasoning,
+           "cache_write_long": u.cache_write_long}
+    if u.web_search_requests:                       # 1.0.0a5: only when there were any, so older records read the same
+        out["web_search_requests"] = u.web_search_requests
+    return out
 
 
 def _ms(started: float) -> int:

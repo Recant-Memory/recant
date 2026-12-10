@@ -9,18 +9,25 @@ import anthropic
 
 from ..coverage import through
 from ..provider.base import BaseProvider
-from ..provider.interface import Completion, ContentBlock, ModelRequest, ProviderError, Usage
+from ..provider.interface import Completion, ContentBlock, ModelRequest, ProviderError, ServerTool, Usage
 
 _CACHE = {"type": "ephemeral"}
 
 
 def _block(b: ContentBlock) -> dict[str, Any]:
+    if b.kind == "server":                                # 1.0.0a5: a server tool's block, back exactly as it came
+        out = dict(b.raw or {})
+        if b.cache:
+            out["cache_control"] = _mark(b.cache_ttl)
+        return out
     if b.kind == "thinking":                              # 1.0.0a4: back exactly as it came, never cached
         return {"type": "thinking", "thinking": b.text or "", "signature": b.signature or ""}
     if b.kind == "redacted_thinking":
         return {"type": "redacted_thinking", "data": b.data or ""}
     if b.kind == "text":
         out: dict[str, Any] = {"type": "text", "text": b.text or ""}
+        if b.citations:                                   # 1.0.0a5
+            out["citations"] = [dict(c) for c in b.citations]
     elif b.kind == "tool_use":
         out = {"type": "tool_use", "id": b.tool_use_id, "name": b.tool_name, "input": b.tool_input or {}}
     else:
@@ -37,6 +44,11 @@ def _mark(ttl: str) -> dict[str, Any]:
 
 
 def _tool(t: Any) -> dict[str, Any]:
+    if isinstance(t, ServerTool):                         # 1.0.0a5: the provider's own tool, as the vendor names it
+        out = {**dict(t.options), "type": t.type, "name": t.name}
+        if t.cache:
+            out["cache_control"] = _mark(t.cache_ttl)
+        return out
     out = {"name": t.name, "description": t.description, "input_schema": t.input_schema, "strict": t.strict}
     if getattr(t, "cache", False):
         out["cache_control"] = _mark(t.cache_ttl)
@@ -73,11 +85,32 @@ def build_params(model: str, req: ModelRequest, *, supports_effort: bool, can_di
     return params
 
 
+def _json(x: Any) -> Any:
+    """A vendor object as plain JSON (the SDK's models dump themselves; anything else is read field by field)."""
+    if x is None or isinstance(x, (str, int, float, bool)):
+        return x
+    if isinstance(x, dict):
+        return {k: _json(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_json(v) for v in x]
+    dump = getattr(x, "model_dump", None)
+    if callable(dump):
+        return dump(mode="json", exclude_none=True)
+    return {k: _json(v) for k, v in vars(x).items() if not k.startswith("_") and v is not None}
+
+
+SERVER_BLOCKS = ("server_tool_use", "web_search_tool_result", "web_fetch_tool_result")
+
+
 def _raw(message: Any) -> Completion:
     blocks = []
     for b in message.content:
         if b.type == "text":
-            blocks.append(ContentBlock(kind="text", text=b.text))
+            cits = getattr(b, "citations", None)
+            blocks.append(ContentBlock(kind="text", text=b.text,
+                                       citations=tuple(_json(c) for c in cits) if cits else None))
+        elif b.type in SERVER_BLOCKS:                    # 1.0.0a5: a server tool's use or result, kept as JSON
+            blocks.append(ContentBlock(kind="server", raw=_json(b)))
         elif b.type == "tool_use":
             tool_input = b.input if isinstance(b.input, dict) else json.loads(b.input)
             blocks.append(ContentBlock(kind="tool_use", tool_name=b.name, tool_input=tool_input,
@@ -94,7 +127,8 @@ def _raw(message: Any) -> Completion:
                   cache_read=getattr(u, "cache_read_input_tokens", 0) or 0,
                   cache_write=getattr(u, "cache_creation_input_tokens", 0) or 0,
                   reasoning=(getattr(details, "thinking_tokens", 0) or 0) if details is not None else 0,
-                  cache_write_long=getattr(getattr(u, "cache_creation", None), "ephemeral_1h_input_tokens", 0) or 0)
+                  cache_write_long=getattr(getattr(u, "cache_creation", None), "ephemeral_1h_input_tokens", 0) or 0,
+                  web_search_requests=getattr(getattr(u, "server_tool_use", None), "web_search_requests", 0) or 0)
     return Completion(content=tuple(blocks), stop_reason=message.stop_reason, usage=usage,
                request_id=getattr(message, "_request_id", None))
 
