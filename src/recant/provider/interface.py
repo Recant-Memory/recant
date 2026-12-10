@@ -19,8 +19,12 @@ class Tier(IntEnum):
 class ContentBlock:
     """`thinking` and `redacted_thinking` (1.0.0a4) are the model's own reasoning, opaque: the text in `text`, the
     vendor's `signature` (thinking) or `data` (redacted thinking). They go back exactly as they came, never marked for
-    the cache."""
-    kind: Literal["text", "tool_use", "tool_result", "thinking", "redacted_thinking"]
+    the cache.
+
+    `server` (1.0.0a5) is a block of a tool the provider runs itself (a server tool such as web search): its use or its
+    result, kept as the vendor's own JSON in `raw` and sent back exactly as it came. A text block may carry the
+    provider's `citations` (each the vendor's own JSON)."""
+    kind: Literal["text", "tool_use", "tool_result", "thinking", "redacted_thinking", "server"]
     text: Optional[str] = None
     tool_name: Optional[str] = None
     tool_input: Optional[dict[str, Any]] = None
@@ -30,6 +34,8 @@ class ContentBlock:
     cache_ttl: Literal["5m", "1h"] = "5m"
     signature: Optional[str] = None   # thinking: the vendor's signature, sent back unchanged
     data: Optional[str] = None        # redacted thinking: the vendor's encrypted payload, sent back unchanged
+    raw: Optional[dict[str, Any]] = None              # 1.0.0a5: a server block, the vendor's JSON
+    citations: Optional[tuple[dict[str, Any], ...]] = None   # 1.0.0a5: a text block's citations, the vendor's JSON
 
 
 THINKING_KINDS = ("thinking", "redacted_thinking")
@@ -56,6 +62,18 @@ class ToolSpec:
 
 
 @dataclass(frozen=True)
+class ServerTool:
+    """A tool the provider runs itself (1.0.0a5), such as web search: the vendor's `type` and `name` and its options
+    (for example `max_uses`), sent as they are. Its blocks come back as `server` blocks; its uses are counted in
+    `Usage.web_search_requests`."""
+    type: str
+    name: str
+    options: dict[str, Any] = field(default_factory=dict)
+    cache: bool = False
+    cache_ttl: Literal["5m", "1h"] = "5m"
+
+
+@dataclass(frozen=True)
 class ModelRequest:
     job: str
     messages: tuple[Message, ...]
@@ -63,7 +81,7 @@ class ModelRequest:
     tier: Optional[Tier] = None
     model: Optional[str] = None
     system: tuple[ContentBlock, ...] = ()
-    tools: tuple[ToolSpec, ...] = ()
+    tools: tuple[ToolSpec | ServerTool, ...] = ()
     output_schema: Optional[dict[str, Any]] = None
     effort: Optional[Literal["low", "medium", "high"]] = None
     custom_id: Optional[str] = None
@@ -91,7 +109,7 @@ class ModelRequest:
         d["tier"] = int(self.tier) if self.tier is not None else None
         d.pop("session")              # metering, not request content: the request hash does not move with it
         for b in (*d["system"], *(b for m in d["messages"] for b in m["content"])):
-            for k in ("signature", "data"):          # 1.0.0a4: absent unless set, so older requests hash as before
+            for k in ("signature", "data", "raw", "citations"):   # absent unless set, so older requests hash as before
                 if b.get(k) is None:
                     b.pop(k, None)
         for t in d["tools"]:
@@ -109,6 +127,7 @@ class Usage:
     cache_write: int = 0
     reasoning: int = 0            # the part of `output` the model spent reasoning; 0 where a provider reports none
     cache_write_long: int = 0     # the part of `cache_write` written at the long cache lifetime; 0 where none
+    web_search_requests: int = 0  # 1.0.0a5: searches a server web search tool made in the call
 
 
 @dataclass(frozen=True)
@@ -124,8 +143,10 @@ class Prices:
     cache_write_long: Optional[float] = None   # a write at the long cache lifetime; defaults to `cache_write`
     above: Optional[int] = None                # a model priced by prompt length: a request whose prompt (input,
     over: Optional["Prices"] = None            # cache reads and cache writes) is over `above` tokens pays `over`
+    web_search: Optional[float] = None         # 1.0.0a5: USD per search a server web search tool makes; none: 0
 
-    FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_long", "batch_factor", "above", "over")
+    FIELDS = ("input", "output", "cache_read", "cache_write", "cache_write_long", "batch_factor", "above", "over",
+              "web_search")
 
     @classmethod
     def from_row(cls, row: Any, *, model: str = "?") -> "Prices":
@@ -140,12 +161,13 @@ class Prices:
         for k in ("input", "output"):
             if row.get(k) is None:
                 raise ValueError(f"model {model!r}: {k!r} is required (USD per million tokens)")
-        for k in ("input", "output", "cache_read", "cache_write", "cache_write_long", "batch_factor"):
-            if k not in row or (row[k] is None and k in ("cache_read", "cache_write", "cache_write_long")):
+        for k in ("input", "output", "cache_read", "cache_write", "cache_write_long", "batch_factor", "web_search"):
+            if k not in row or (row[k] is None and k in ("cache_read", "cache_write", "cache_write_long", "web_search")):
                 continue                                          # an optional price left out or null: its default
             v = row[k]
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
-                what = "a factor" if k == "batch_factor" else "a number of USD per million tokens"
+                what = ("a factor" if k == "batch_factor" else "a number of USD per search" if k == "web_search"
+                    else "a number of USD per million tokens")
                 raise ValueError(f"model {model!r}: {k!r} is {what}, not {v!r}")
         if ("above" in row) != ("over" in row):
             raise ValueError(f"model {model!r}: 'above' (a prompt length in tokens) and 'over' (the row for prompts over it) go together")
@@ -163,9 +185,10 @@ class Prices:
         return self.over if (self.above is not None and self.over is not None and prompt > self.above) else self
 
     def cost_usd(self, usage: "Usage", *, batch: bool = False) -> float:
-        card = self.at(usage.input + usage.cache_read + usage.cache_write)
-        if card is not self:
-            return card.cost_usd(usage, batch=batch)
+        """The tokens at the card the prompt pays, plus the searches at this row's price (1.0.0a5)."""
+        return self.at(usage.input + usage.cache_read + usage.cache_write)._tokens_usd(usage, batch) + self.search_usd(usage)
+
+    def _tokens_usd(self, usage: "Usage", batch: bool) -> float:
         read = self.cache_read if self.cache_read is not None else self.input
         write = self.cache_write if self.cache_write is not None else self.input
         write_long = self.cache_write_long if self.cache_write_long is not None else write
@@ -173,6 +196,10 @@ class Prices:
         usd = (usage.input * self.input + (usage.cache_write - long_) * write + long_ * write_long
                + usage.cache_read * read + usage.output * self.output) / 1_000_000
         return usd * (self.batch_factor if batch else 1.0)
+
+    def search_usd(self, usage: "Usage") -> float:
+        """1.0.0a5: what the call's server web searches cost (a flat price per search, no batch discount)."""
+        return usage.web_search_requests * (self.web_search or 0.0)
 
 
 @dataclass(frozen=True)

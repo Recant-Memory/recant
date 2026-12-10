@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 LOG_FORMAT_VERSION = 1
 
@@ -61,6 +61,14 @@ class UsageRec(BaseModel):
     cache_write: int
     reasoning: int = 0                 # part of output spent reasoning (absent in older records)
     cache_write_long: int = 0          # part of cache_write at the long cache lifetime (absent in older records)
+    web_search_requests: int = 0       # 1.0.0a5: server web searches in the call (absent when none)
+
+    @model_serializer(mode="wrap")
+    def _dump(self, handler):
+        out = handler(self)
+        if not out.get("web_search_requests"):           # 1.0.0a5: a call with no searches reads as before
+            out.pop("web_search_requests", None)
+        return out
 
 
 class ModelCall(_Rec):
