@@ -4,6 +4,12 @@ What changed in each version, and the measurements behind the numbers the README
 comments use. Each measurement says what it was run on; none of it is a promise about your traffic. Measure your own
 with `recant bench` and `recant eval memory`.
 
+## 1.0.0a6
+
+- **A store's `FORMAT.json` is written whole, under a temp name, then moved into place.** Writers working in parallel on
+  one store (the memory eval's scopes share a meter store) could read it half-written and fail with a `JSONDecodeError`;
+  `test_eval_memory.py::test_scopes_in_parallel_score_the_same` was flaky from it. New tests reproduce the race.
+
 ## 1.0.0a5
 
 - **Server tools** (tools the provider runs itself, such as web search): a request's `tools` may hold a `ServerTool`

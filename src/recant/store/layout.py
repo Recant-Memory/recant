@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import threading
 from pathlib import Path
 
 from ..records import MEMORY_FORMAT_VERSION, is_ulid
@@ -124,7 +126,11 @@ class StoreLayout:
             (self.eval_dir(tenant) / f"{pool}.jsonl").touch(exist_ok=True)
         self.machinery_dir.mkdir(parents=True, exist_ok=True)
         if not self.format_path.exists():
-            self.format_path.write_text(json.dumps(STORE_FORMAT, sort_keys=True) + "\n")
+            # Written whole under a temp name, then moved into place: a writer working in parallel (the memory eval's
+            # scopes share a meter store) never reads it half-written. Writers all write the same content.
+            tmp = self.format_path.with_name(f".FORMAT.json.{os.getpid()}.{threading.get_ident()}")
+            tmp.write_text(json.dumps(STORE_FORMAT, sort_keys=True) + "\n")
+            tmp.replace(self.format_path)
         else:
             found = json.loads(self.format_path.read_text())
             if {k: found.get(k) for k in STORE_FORMAT} != STORE_FORMAT:
